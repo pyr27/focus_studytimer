@@ -4,7 +4,7 @@ Edge(detect.py, LOG_FRAMES=1)와 같은 PC 에서 동시에 실행하고, 실제
   s = 공부(study)   p = 폰 사용(phone)   a = 자리 비움(away)   q / Esc = 종료
   (한글 입력 상태의 ㄴ/ㅔ/ㅁ/ㅂ 도 인식. 대소문자 무관)
 
-출력: logs/gt_YYYYMMDD_HHMM.csv  —  `ts,label`
+출력: edge/logs/gt_YYYYMMDD_HHMM.csv  —  `ts,label`  (실행 위치와 무관)
   ts    : time.time() (초, 소수 3자리) — frame_logger.py 와 같은 시계
   label : study / phone / away   (Edge state 와 대응: PRESENT / DISTRACTED / IDLE)
 라벨이 바뀌면 즉시 1행, 같은 라벨이 이어지면 --interval 초(기본 1)마다 1행, 종료 시 마지막 1행을 쓴다
@@ -123,7 +123,7 @@ def render(gw, now, started, fonts):
 def main():
     ap = argparse.ArgumentParser(description='정답(실제 상태) 기록기: s=공부 p=폰 a=자리 비움 q=종료')
     ap.add_argument('--interval', type=float, default=1.0, help='같은 라벨 반복 기록 간격(초)')
-    ap.add_argument('--log-dir', default=None, help='저장 폴더 (기본 LOG_DIR 환경변수 또는 logs)')
+    ap.add_argument('--log-dir', default=None, help='저장 폴더 (기본 LOG_DIR 환경변수 또는 edge/logs)')
     args = ap.parse_args()
 
     import cv2

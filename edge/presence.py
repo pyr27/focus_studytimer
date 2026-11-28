@@ -16,21 +16,27 @@ PHONE_SEC 동안 미검출이면 PRESENT 복귀. 확인에 걸린 시간도 정�
 PHONE_GAP_SEC 이하의 짧은 미검출(YOLO 깜빡임)은 연속으로 본다.
 
 얼굴 식별은 YOLO person 영역에서 Haar 로 얼굴을 찾고 enroll_face.py 로 학습한 LBPH 모델로 판정한다.
-전부 PC 에서 처리하고 서버로는 결과(세션 시작/종료 게시글)만 보낸다.
+전부 PC 에서 처리하고 서버로는 결과만 보낸다: 세션(POST /api/sessions/) · 상태 전이(POST /api/events/) · 게시글.
 
 환경변수: ABSENT_SEC(30) · CONFIRM_FRAMES(3) · FACE_THRESHOLD(60) · PHONE_SEC(10) · PHONE_GAP_SEC(1)
 """
+import atexit
 import os
 import pathlib
 import time
+import uuid
 from datetime import datetime
 
 import cv2
 import numpy as np
-import requests
+
+from api_client import iso
+
+EDGE_DIR = pathlib.Path(__file__).resolve().parent
+FACES_DIR = EDGE_DIR / 'faces'  # enroll_face.py 가 저장하는 곳 — 실행 위치(cwd)와 무관
 
 # 얼굴 검출용 Haar cascade: 레포에 동봉한 파일 우선, 없으면 OpenCV 내장 경로
-CASCADE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'haarcascade_frontalface_default.xml')
+CASCADE = str(EDGE_DIR / 'haarcascade_frontalface_default.xml')
 if not os.path.exists(CASCADE):
     CASCADE = cv2.data.haarcascades + 'haarcascade_frontalface_default.xml'
 
@@ -72,6 +78,7 @@ class FocusTracker:
     step() 은 그 프레임에 일어난 이벤트 목록을 돌려준다:
       ('session_start', {'at'}) / ('distracted_start', {'at'}) / ('distracted_end', {'at', 'sec'})
       / ('session_end', summary)
+    딴짓 중에 세션이 끝나면 session_end 앞에 distracted_end 가 먼저 온다.
     """
 
     def __init__(self, absent_sec=30.0, confirm_frames=3, phone_sec=10.0, phone_gap_sec=1.0):
@@ -117,8 +124,7 @@ class FocusTracker:
             return events
 
         if now - self.last_seen > self.absent_sec:  # ABSENT_SEC 이상 미인식 → 세션 종료
-            events.append(('session_end', self._end_session(self.last_seen)))
-            return events
+            return events + self._end_session(self.last_seen)
 
         # 휴대폰 연속 검출 추적 (세션 중에만)
         if phone_raw:
@@ -138,13 +144,22 @@ class FocusTracker:
         return events
 
     def _end_session(self, end):
+        events = []
         if self.d_start is not None:
-            self.distracted.append((self.d_start, min(self.phone_last, end)))
+            d_end = max(self.d_start, min(self.phone_last, end))
+            self.distracted.append((self.d_start, d_end))
+            events.append(('distracted_end', {'at': d_end, 'sec': d_end - self.d_start}))
             self.d_start = None
         summary = self._summary(end)
         self.sessions.append(summary)
         self.state, self.since = IDLE, end
-        return summary
+        return events + [('session_end', summary)]
+
+    def finish(self):
+        """프로그램 종료 시 진행 중인 세션을 마지막 인식 시각으로 닫는다 (IDLE 이면 [])."""
+        if self.state == IDLE:
+            return []
+        return self._end_session(self.last_seen)
 
     def _summary(self, end):
         start = self.started_at
@@ -167,10 +182,40 @@ def focus_ratio(t):
     return t['focus_sec'] / t['present_sec'] if t['present_sec'] > 0 else 0.0
 
 
+class SessionReporter:
+    """FocusTracker 이벤트 → 서버 API (E3). cv2 를 쓰지 않아 단위 테스트 가능.
+
+    session_start    → POST /api/events/ present_start (새 client_uuid 발급)
+    distracted_start → POST /api/events/ distracted_start
+    distracted_end   → POST /api/events/ distracted_end
+    session_end      → POST /api/events/ present_end + POST /api/sessions/ (client_uuid 포함)
+    전송 실패는 ApiClient 가 경고만 하고 넘어간다.
+    """
+
+    def __init__(self, client):
+        self.client = client
+        self.session_uuid = None
+
+    def handle(self, kind, info):
+        if kind == 'session_start':
+            self.session_uuid = str(uuid.uuid4())
+            self.client.send_event('present_start', info['at'], self.session_uuid)
+        elif kind in ('distracted_start', 'distracted_end'):
+            self.client.send_event(kind, info['at'], self.session_uuid)
+        elif kind == 'session_end':
+            s = info
+            self.client.send_event('present_end', s['ended_at'], self.session_uuid)
+            self.client.send_session({
+                'client_uuid': self.session_uuid or str(uuid.uuid4()),
+                'started_at': iso(s['started_at']), 'ended_at': iso(s['ended_at']),
+                'present_sec': round(s['present_sec'], 3), 'distracted_sec': round(s['distracted_sec'], 3),
+                'focus_sec': round(s['focus_sec'], 3),  # 서버가 다시 계산하지만 확인용으로 함께 보냄
+            })
+            self.session_uuid = None
+
+
 class PresenceDetection:
-    HOST = os.environ.get('BLOG_HOST', 'http://127.0.0.1:8000')
     username = os.environ.get('BLOG_USER', 'admin')
-    password = os.environ.get('BLOG_PASS', 'password')
     ABSENT_SEC = env_float('ABSENT_SEC', 30)               # 이 시간 이상 안 보이면 세션 종료
     THRESHOLD = env_float('FACE_THRESHOLD', 60)            # LBPH 거리: 작을수록 유사. 본인≈40, 타인≈75~ 사이에 선을 긋는다
     CONFIRM_FRAMES = int(os.environ.get('CONFIRM_FRAMES', 3))  # 연속 N프레임 인식돼야 '재석' 확정
@@ -178,29 +223,39 @@ class PresenceDetection:
     PHONE_GAP_SEC = env_float('PHONE_GAP_SEC', 1)          # 이 시간 이하 미검출은 '연속'으로 본다 (YOLO 깜빡임)
     PHONE_CLASS = 'cell phone'
 
-    def __init__(self, token=None):
+    def __init__(self, client):
+        """client: api_client.ApiClient (서버가 없어도 생성은 성공한다)."""
         self.enabled = False
         self.others = 0               # 이번 프레임에서 등록 사용자가 아닌 사람 수 (침입자 판정에 사용)
         self.last = {'ts': time.time(), 'owner_seen': False, 'phone_seen': False, 'person_count': 0, 'state': IDLE}
-        model = os.path.join('faces', f'{self.username}.yml')
-        if not (hasattr(cv2, 'face') and os.path.exists(model)):
+        model = FACES_DIR / f'{self.username}.yml'
+        if not hasattr(cv2, 'face'):
+            print('[Presence] disabled: cv2.face 없음 (pip install opencv-contrib-python)')
+            return
+        if not model.exists():
             print(f'[Presence] disabled: {model} 없음 (python enroll_face.py --name {self.username})')
             return
         self.recognizer = create_lbph()
-        self.recognizer.read(model)
+        self.recognizer.read(str(model))
         self.detector = cv2.CascadeClassifier(CASCADE)
-        self.token = token or self._login()
+        self.client = client
+        self.reporter = SessionReporter(client)
         self.font = self._load_font()
         self.tracker = FocusTracker(self.ABSENT_SEC, self.CONFIRM_FRAMES, self.PHONE_SEC, self.PHONE_GAP_SEC)
         self.enabled = True
-        print(f'[Presence] enabled for {self.username} '
+        atexit.register(self.close)  # ApiClient.close 보다 나중에 등록 → 먼저 실행 (세션 전송 후 flush)
+        print(f'[Presence] enabled for {self.username} ({model}) '
               f'(ABSENT_SEC={self.ABSENT_SEC:g}, CONFIRM_FRAMES={self.CONFIRM_FRAMES}, FACE_THRESHOLD={self.THRESHOLD:g}, '
               f'PHONE_SEC={self.PHONE_SEC:g}, PHONE_GAP_SEC={self.PHONE_GAP_SEC:g})')
 
-    def _login(self):
-        res = requests.post(self.HOST + '/api-token-auth/', {'username': self.username, 'password': self.password})
-        res.raise_for_status()
-        return res.json()['token']
+    def close(self):
+        """종료 시 진행 중인 세션을 마지막 인식 시각으로 닫아 전송 (Ctrl+C 로 끝내도 세션이 남도록)."""
+        if not self.enabled:
+            return
+        for kind, info in self.tracker.finish():
+            self.reporter.handle(kind, info)
+            if kind == 'session_end':
+                print(f'[Presence] 종료 시 진행 중 세션 저장: focus_sec={info["focus_sec"]:.1f}')
 
     def _load_font(self):
         try:
@@ -256,6 +311,7 @@ class PresenceDetection:
         self.draw(frame, self.overlay(now))
 
     def on_event(self, kind, info, frame, save_dir):
+        self.reporter.handle(kind, info)  # E3: 세션 · 이벤트 API 전송 (백그라운드)
         if kind == 'session_start':
             self.post('재석 시작', f'{self.username} 인식됨 - 세션 시작', frame, save_dir)
         elif kind == 'distracted_start':
@@ -322,8 +378,5 @@ class PresenceDetection:
         save_path.mkdir(parents=True, exist_ok=True)
         full_path = save_path / f'{today.hour}-{today.minute}-{today.second}-{today.microsecond}.jpg'
         cv2.imwrite(str(full_path), cv2.resize(frame, (320, 240), interpolation=cv2.INTER_AREA))
-        headers = {'Authorization': 'Token ' + self.token, 'Accept': 'application/json'}
-        data = {'title': title, 'text': text, 'created_date': today, 'published_date': today}
-        with open(full_path, 'rb') as f:
-            res = requests.post(self.HOST + '/api_root/Post/', data=data, files={'image': f}, headers=headers)
-        print(f'[Presence] {title}: {text} -> {res.status_code}')
+        print(f'[Presence] {title}: {text}')
+        self.client.send_post(title, text, full_path)  # 백그라운드 전송, 실패 시 경고만

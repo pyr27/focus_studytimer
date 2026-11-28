@@ -62,7 +62,7 @@ def main(name, source, samples, interval):
 
     recognizer = create_lbph()
     recognizer.train(faces, np.zeros(len(faces), dtype=np.int32))  # label 0 = 본인
-    out = pathlib.Path('faces')
+    out = pathlib.Path(__file__).resolve().parent / 'faces'  # presence.py 가 읽는 곳 (실행 위치와 무관)
     out.mkdir(exist_ok=True)
     recognizer.write(str(out / f'{name}.yml'))
     print(f'saved: {out / (name + ".yml")} ({len(faces)} samples)')

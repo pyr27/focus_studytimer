@@ -1,32 +1,25 @@
 import os
 import cv2
 import pathlib
-import requests
 from datetime import datetime
+
+from api_client import ApiClient
 
 
 class ChangeDetection:
-    """YOLOv5 검출 결과 중 '새로 출현한 객체'만 골라 Django 서버(REST API)로 전송한다."""
+    """YOLOv5 검출 결과 중 '새로 출현한 객체'만 골라 Django 서버(REST API)로 전송한다.
+
+    서버 주소 · 계정은 ApiClient 가 환경변수(BLOG_HOST / BLOG_USER / BLOG_PASS)로 읽는다.
+    서버가 꺼져 있거나 로그인에 실패해도 예외 없이 경고만 출력하고 검출은 계속된다 (E3).
+    """
 
     result_prev = []
-    # 서버 주소 / 계정 (환경변수로 바꿔 쓸 수 있음. Pythonanywhere 테스트 시 HOST만 변경)
-    HOST = os.environ.get('BLOG_HOST', 'http://127.0.0.1:8000')
-    username = os.environ.get('BLOG_USER', 'admin')
-    password = os.environ.get('BLOG_PASS', 'password')
-    token = ''
     title = ''
     text = ''
 
-    def __init__(self, names):
+    def __init__(self, names, client=None):
         self.result_prev = [0 for i in range(len(names))]
-
-        res = requests.post(self.HOST + '/api-token-auth/', {
-            'username': self.username,
-            'password': self.password,
-        })
-        res.raise_for_status()
-        self.token = res.json()['token']  # 토큰 저장
-        print(self.token)
+        self.client = client or ApiClient()
 
     def add(self, names, detected_current, save_dir, image):
         self.title = ''
@@ -46,9 +39,6 @@ class ChangeDetection:
             self.send(save_dir, image)
 
     def send(self, save_dir, image):
-        now = datetime.now()
-        now.isoformat()
-
         today = datetime.now()
         save_path = pathlib.Path(os.getcwd()) / save_dir / 'detected' / str(today.year) / str(today.month) / str(today.day)
         pathlib.Path(save_path).mkdir(parents=True, exist_ok=True)
@@ -58,18 +48,5 @@ class ChangeDetection:
         dst = cv2.resize(image, dsize=(320, 240), interpolation=cv2.INTER_AREA)
         cv2.imwrite(str(full_path), dst)
 
-        # 인증이 필요한 요청에 아래의 headers를 붙임
-        # (PhotoBlogServer는 DRF TokenAuthentication 사용 -> 'Token ' 접두어)
-        headers = {'Authorization': 'Token ' + self.token, 'Accept': 'application/json'}
-
-        # Post Create
-        data = {
-            'title': self.title,
-            'text': self.text,
-            'created_date': now,
-            'published_date': now,
-        }
-        with open(full_path, 'rb') as f:
-            file = {'image': f}
-            res = requests.post(self.HOST + '/api_root/Post/', data=data, files=file, headers=headers)
-        print(res, res.text)
+        # 게시글 등록 (/api_root/Post/, Token 인증) — 백그라운드 전송, 실패 시 경고만
+        self.client.send_post(self.title, self.text, full_path)

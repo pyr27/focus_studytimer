@@ -7,7 +7,7 @@
   person_count : person 박스 수
   state        : IDLE / PRESENT / DISTRACTED
 
-켜기: LOG_FRAMES=1 (기본 꺼짐). 저장 폴더: LOG_DIR (기본 logs, 실행 폴더 기준)
+켜기: LOG_FRAMES=1 (기본 꺼짐). 저장 폴더: LOG_DIR (기본 edge/logs — 실행 위치와 무관, 이 파일 기준)
 행 단위로 바로 기록하므로 Ctrl+C 로 끊어도 그때까지의 행은 남는다.
 """
 import atexit
@@ -17,11 +17,17 @@ from datetime import datetime
 from pathlib import Path
 
 FIELDS = ('ts', 'owner_seen', 'phone_seen', 'person_count', 'state')
+EDGE_DIR = Path(__file__).resolve().parent
+
+
+def default_log_dir():
+    """LOG_DIR 환경변수(지정한 그대로), 없으면 edge/logs."""
+    return Path(os.environ.get('LOG_DIR') or EDGE_DIR / 'logs')
 
 
 def new_log_path(prefix, log_dir=None, ext='.csv'):
-    """logs/<prefix>_YYYYMMDD_HHMM<ext> — 같은 분에 이미 있으면 _1, _2 … 를 붙인다."""
-    log_dir = Path(log_dir or os.environ.get('LOG_DIR', 'logs'))
+    """<log_dir>/<prefix>_YYYYMMDD_HHMM<ext> — 같은 분에 이미 있으면 _1, _2 … 를 붙인다."""
+    log_dir = Path(log_dir) if log_dir else default_log_dir()
     log_dir.mkdir(parents=True, exist_ok=True)
     stem = f'{prefix}_{datetime.now():%Y%m%d_%H%M}'
     path, n = log_dir / f'{stem}{ext}', 0
