@@ -19,15 +19,15 @@ from pathlib import Path
 FIELDS = ('ts', 'owner_seen', 'phone_seen', 'person_count', 'state')
 
 
-def new_log_path(prefix, log_dir=None):
-    """logs/<prefix>_YYYYMMDD_HHMM.csv — 같은 분에 이미 있으면 _1, _2 … 를 붙인다."""
+def new_log_path(prefix, log_dir=None, ext='.csv'):
+    """logs/<prefix>_YYYYMMDD_HHMM<ext> — 같은 분에 이미 있으면 _1, _2 … 를 붙인다."""
     log_dir = Path(log_dir or os.environ.get('LOG_DIR', 'logs'))
     log_dir.mkdir(parents=True, exist_ok=True)
     stem = f'{prefix}_{datetime.now():%Y%m%d_%H%M}'
-    path, n = log_dir / f'{stem}.csv', 0
+    path, n = log_dir / f'{stem}{ext}', 0
     while path.exists():
         n += 1
-        path = log_dir / f'{stem}_{n}.csv'
+        path = log_dir / f'{stem}_{n}{ext}'
     return path
 
 
