@@ -1,7 +1,6 @@
 from datetime import date as date_cls
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Sum
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
@@ -12,6 +11,7 @@ from rest_framework.response import Response
 
 from .models import FocusEvent, StudySession
 from .serializers import FocusEventSerializer, StudySessionSerializer
+from .stats import daily_summary
 
 # Token 이 첫 번째여야 비인증 응답이 403 이 아닌 401 (WWW-Authenticate: Token)
 AUTH = [TokenAuthentication, SessionAuthentication]
@@ -92,17 +92,4 @@ class FocusEventViewSet(OwnedViewSet):
 @permission_classes([IsAuthenticated])
 def daily_stats(request):
     """하루(서버 시간대, 세션 시작 시각 기준) 합계와 집중도 = focus_sec / present_sec."""
-    day = parse_date(request)
-    agg = StudySession.objects.filter(user=request.user, started_at__date=day).aggregate(
-        present_sec=Sum('present_sec'), distracted_sec=Sum('distracted_sec'), focus_sec=Sum('focus_sec'),
-        sessions=Count('id'))
-    present = round(agg['present_sec'] or 0.0, 3)
-    focus = round(agg['focus_sec'] or 0.0, 3)
-    return Response({
-        'date': day.isoformat(),
-        'present_sec': present,
-        'distracted_sec': round(agg['distracted_sec'] or 0.0, 3),
-        'focus_sec': focus,
-        'sessions': agg['sessions'],
-        'focus_rate': round(focus / present, 4) if present else 0.0,
-    })
+    return Response(daily_summary(request.user, parse_date(request)))
