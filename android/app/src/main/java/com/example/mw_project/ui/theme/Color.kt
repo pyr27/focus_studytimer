@@ -18,3 +18,4 @@ val FocusMute = Color(0xFF8A8FA3)        // --mute
 val FocusTrack = Color(0xFFE8ECF3)       // bar 배경
 val FocusRingTrack = Color(0xFFECECF6)   // ring 배경
 val FocusDivider = Color(0xFFEFEFF5)
+val FocusTabIcon = Color(0xFFE4E4EF)     // .tab .ic (비선택)

@@ -1,0 +1,307 @@
+package com.example.mw_project.home
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.mw_project.data.ApiError
+import com.example.mw_project.data.ApiResult
+import com.example.mw_project.data.DailyStats
+import com.example.mw_project.data.FocusApi
+import com.example.mw_project.data.StudySession
+import com.example.mw_project.data.dailyStats
+import com.example.mw_project.data.recentSessions
+import com.example.mw_project.ui.theme.FocusBg
+import com.example.mw_project.ui.theme.FocusGreen
+import com.example.mw_project.ui.theme.FocusGreenSoft
+import com.example.mw_project.ui.theme.FocusIndigo
+import com.example.mw_project.ui.theme.FocusIndigoSoft
+import com.example.mw_project.ui.theme.FocusInk
+import com.example.mw_project.ui.theme.FocusMute
+import com.example.mw_project.ui.theme.FocusOrange
+import com.example.mw_project.ui.theme.FocusOrangeSoft
+import com.example.mw_project.ui.theme.FocusRed
+import com.example.mw_project.ui.theme.FocusRedSoft
+import com.example.mw_project.ui.theme.FocusRingTrack
+import com.example.mw_project.ui.theme.FocusTrack
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+
+/** 홈 데이터: 오늘 집계 + 최근 세션. */
+data class HomeData(val stats: DailyStats, val sessions: List<StudySession>)
+
+/**
+ * 홈 상태 보관. 새로고침 중에도 이전 데이터를 유지하고, 실패하면 오류만 덧붙인다.
+ * 401 은 AuthInterceptor 가 토큰을 지워 로그인 화면으로 전환하므로 여기서는 따로 처리하지 않는다.
+ */
+class HomeState {
+    var data by mutableStateOf<HomeData?>(null)
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<ApiError?>(null)
+
+    suspend fun load(api: FocusApi) {
+        if (loading) return
+        loading = true
+        error = null
+        kotlinx.coroutines.coroutineScope {
+            val stats = async { api.dailyStats() }
+            val sessions = async { api.recentSessions() }
+            val s = stats.await()
+            val l = sessions.await()
+            when {
+                s is ApiResult.Success && l is ApiResult.Success -> data = HomeData(s.data, l.data)
+                s is ApiResult.Failure -> error = s.error
+                l is ApiResult.Failure -> error = l.error
+            }
+        }
+        loading = false
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(api: FocusApi, state: HomeState, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { if (state.data == null) state.load(api) }
+    val refresh: () -> Unit = { scope.launch { state.load(api) } }
+    val data = state.data
+
+    PullToRefreshBox(
+        isRefreshing = state.loading && data != null,
+        onRefresh = refresh,
+        modifier = modifier.fillMaxSize().background(FocusBg),
+    ) {
+        when {
+            data == null && state.loading -> CenterBox { CircularProgressIndicator(color = FocusIndigo) }
+            data == null -> CenterBox {
+                ErrorCard(state.error?.message ?: "데이터를 불러오지 못했습니다.", onRetry = refresh)
+            }
+            else -> LazyColumn(
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                state.error?.let { err -> item { ErrorCard(err.message, onRetry = refresh) } }
+                item { FocusTimeCard(data.stats) }
+                item { BreakdownCard(data.stats) }
+                item { SessionsCard(data.sessions, today = data.stats.date) }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 카드
+
+@Composable
+private fun FocusCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth()
+            .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = FocusIndigo.copy(alpha = .08f), spotColor = FocusIndigo.copy(alpha = .08f))
+            .background(Color.White, RoundedCornerShape(18.dp))
+            .padding(16.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun CardLabel(text: String) = Text(text, fontSize = 12.sp, color = FocusMute, fontWeight = FontWeight.Medium)
+
+@Composable
+private fun Pill(text: String, fg: Color, bg: Color) = Text(
+    text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+    modifier = Modifier.background(bg, RoundedCornerShape(999.dp)).padding(horizontal = 9.dp, vertical = 3.dp),
+)
+
+/** 카드 1: 오늘 순공부시간 (큰 숫자) + 집중도 링 */
+@Composable
+private fun FocusTimeCard(s: DailyStats) {
+    val (h, m) = Format.hoursMinutes(s.focusSec)
+    FocusCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                CardLabel("오늘 순공부시간")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    buildAnnotatedString {
+                        append("$h"); withStyle(SpanStyle(fontSize = 16.sp, color = FocusMute)) { append("h ") }
+                        append("$m"); withStyle(SpanStyle(fontSize = 16.sp, color = FocusMute)) { append("m") }
+                    },
+                    fontSize = 34.sp, fontWeight = FontWeight.Black, color = FocusInk,
+                    modifier = Modifier.semantics { contentDescription = "오늘 순공부시간 ${h}시간 ${m}분" },
+                )
+                Spacer(Modifier.height(8.dp))
+                if (s.isEmpty) Pill("아직 기록 없음", FocusMute, FocusTrack)
+                else Pill("● 세션 ${s.sessions}개", FocusGreen, FocusGreenSoft)
+            }
+            FocusRing(s.focusRate, empty = s.isEmpty)
+        }
+        if (s.isEmpty) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "PC 에서 Edge(detect.py)를 실행하고 공부하면, 세션이 끝날 때 여기에 기록돼요.",
+                fontSize = 12.sp, color = FocusMute,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusRing(rate: Double, empty: Boolean) {
+    val pct = if (empty) "–" else Format.percent(rate)
+    Box(
+        Modifier.size(100.dp).semantics { contentDescription = "집중도 $pct" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 12.dp.toPx()
+            val inset = stroke / 2
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(FocusRingTrack, -90f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+            if (!empty) drawArc(
+                FocusIndigo, -90f, 360f * rate.coerceIn(0.0, 1.0).toFloat(), false,
+                Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round),
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(pct, fontSize = 18.sp, fontWeight = FontWeight.Black, color = FocusIndigo)
+            Text("집중도", fontSize = 10.sp, color = FocusMute)
+        }
+    }
+}
+
+/** 카드 2: 재석 · 딴짓 · 순공 구성 막대 */
+@Composable
+private fun BreakdownCard(s: DailyStats) {
+    FocusCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CardLabel("재석 시간 구성")
+            Spacer(Modifier.weight(1f))
+            Pill("집중도 ${if (s.isEmpty) "–" else Format.percent(s.focusRate)}", FocusIndigo, FocusIndigoSoft)
+        }
+        Spacer(Modifier.height(10.dp))
+        // 순공(인디고→그린) + 딴짓(주황) = 재석
+        val focusFrac = if (s.presentSec > 0) (s.focusSec / s.presentSec).toFloat().coerceIn(0f, 1f) else 0f
+        val distFrac = if (s.presentSec > 0) (s.distractedSec / s.presentSec).toFloat().coerceIn(0f, 1f - focusFrac) else 0f
+        Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)).background(FocusTrack)) {
+            if (focusFrac > 0f) Box(
+                Modifier.weight(focusFrac).fillMaxHeight()
+                    .background(Brush.horizontalGradient(listOf(FocusIndigo, FocusGreen)))
+            )
+            if (distFrac > 0f) Box(Modifier.weight(distFrac).fillMaxHeight().background(FocusOrange))
+            val rest = 1f - focusFrac - distFrac
+            if (rest > 0.0001f) Spacer(Modifier.weight(rest))
+        }
+        Spacer(Modifier.height(12.dp))
+        StatRow("재석 시간", Format.duration(s.presentSec), FocusInk)
+        StatRow("딴짓 시간", Format.duration(s.distractedSec), FocusOrange)
+        StatRow("순공부시간", Format.duration(s.focusSec), FocusIndigo)
+        Spacer(Modifier.height(4.dp))
+        Text("딴짓 = 휴대폰 사용 감지 기준", fontSize = 11.sp, color = FocusMute)
+    }
+}
+
+@Composable
+private fun StatRow(label: String, value: String, color: Color) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).background(color, RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 13.sp, color = FocusInk, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = color)
+    }
+}
+
+/** 카드 3: 최근 세션 (GET /api/sessions/ 최신 10건) */
+@Composable
+private fun SessionsCard(sessions: List<StudySession>, today: String) {
+    FocusCard {
+        CardLabel("최근 세션")
+        Spacer(Modifier.height(4.dp))
+        if (sessions.isEmpty()) {
+            Text("아직 저장된 세션이 없어요.", fontSize = 13.sp, color = FocusMute, modifier = Modifier.padding(vertical = 10.dp))
+        }
+        sessions.forEachIndexed { i, s ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(FocusTrack))
+            Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    Format.dayLabel(s.startedAt, today), fontSize = 11.sp, color = FocusMute,
+                    modifier = Modifier.width(36.dp),
+                )
+                Text("${Format.clock(s.startedAt)} – ${Format.clock(s.endedAt)}", fontSize = 13.sp, color = FocusInk)
+                if (s.distractedSec >= 1) {
+                    Spacer(Modifier.width(6.dp))
+                    Pill("딴짓 ${Format.minutes(s.distractedSec)}", FocusOrange, FocusOrangeSoft)
+                }
+                Spacer(Modifier.weight(1f))
+                Text(Format.minutes(s.focusSec), fontSize = 14.sp, fontWeight = FontWeight.Black, color = FocusIndigo)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorCard(message: String, onRetry: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(FocusRedSoft, RoundedCornerShape(14.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(message, color = FocusRed, fontSize = 13.sp)
+        Button(
+            onClick = onRetry, shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = FocusIndigo),
+        ) { Text("다시 시도") }
+    }
+}
+
+@Composable
+private fun CenterBox(content: @Composable () -> Unit) {
+    // PullToRefreshBox 안에서 당기기가 동작하도록 스크롤 가능한 컨테이너로 감싼다
+    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        item { Box(Modifier.padding(24.dp)) { content() } }
+    }
+}

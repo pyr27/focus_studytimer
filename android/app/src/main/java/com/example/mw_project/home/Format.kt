@@ -1,0 +1,57 @@
+package com.example.mw_project.home
+
+import java.text.SimpleDateFormat
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** 화면 표시용 포맷 (순수 함수 → 단위 테스트). */
+object Format {
+    /** 큰 숫자 표시용 (시, 분). 2h 13m → (2, 13) */
+    fun hoursMinutes(sec: Double): Pair<Int, Int> {
+        val total = (sec / 60).toInt()
+        return total / 60 to total % 60
+    }
+
+    /** "1시간 5분" / "13분" / "40초" */
+    fun duration(sec: Double): String {
+        val s = sec.roundToInt().coerceAtLeast(0)
+        val h = s / 3600
+        val m = s % 3600 / 60
+        return when {
+            h > 0 && m > 0 -> "${h}시간 ${m}분"
+            h > 0 -> "${h}시간"
+            m > 0 -> "${m}분"
+            else -> "${s}초"
+        }
+    }
+
+    /** 세션 오른쪽 숫자: "52분", 1분 미만은 "40초" */
+    fun minutes(sec: Double): String {
+        val s = sec.roundToInt().coerceAtLeast(0)
+        return if (s < 60) "${s}초" else "${(s / 60.0).roundToInt()}분"
+    }
+
+    /** 0.8712 → "87%" */
+    fun percent(rate: Double): String = "${(rate.coerceIn(0.0, 1.0) * 100).roundToInt()}%"
+
+    /** ISO 8601 "2026-11-28T09:05:30.123+09:00" → "09:05" (서버가 보낸 현지 시각 그대로) */
+    fun clock(iso: String): String = if (iso.length >= 16 && iso[10] == 'T') iso.substring(11, 16) else iso
+
+    /** ISO 8601 → "2026-11-28" */
+    fun dateOf(iso: String): String = iso.take(10)
+
+    /** "2026-11-30" → "11월 30일 월요일" (실패 시 원문) */
+    fun koreanDate(date: String): String = try {
+        val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(date)!!
+        SimpleDateFormat("M월 d일 EEEE", Locale.KOREAN).format(d)
+    } catch (e: Exception) {
+        date
+    }
+
+    /** 세션 날짜 라벨: 오늘이면 "오늘", 아니면 "11/28" */
+    fun dayLabel(iso: String, today: String): String {
+        val d = dateOf(iso)
+        if (d == today) return "오늘"
+        return if (d.length == 10) "${d.substring(5, 7).trimStart('0')}/${d.substring(8, 10).trimStart('0')}" else d
+    }
+}

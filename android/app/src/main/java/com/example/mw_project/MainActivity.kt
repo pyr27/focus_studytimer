@@ -27,9 +27,20 @@ import com.example.mw_project.data.API_BASE_URL
 import com.example.mw_project.data.AuthSession
 import com.example.mw_project.data.FocusApi
 import com.example.mw_project.data.TokenStore
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
+import com.example.mw_project.home.Format
+import com.example.mw_project.home.HomeScreen
+import com.example.mw_project.home.HomeState
+import com.example.mw_project.ui.theme.FocusBg
 import com.example.mw_project.ui.theme.FocusDivider
 import com.example.mw_project.ui.theme.FocusIndigo
 import com.example.mw_project.ui.theme.FocusMute
+import com.example.mw_project.ui.theme.FocusTabIcon
+import com.example.mw_project.ui.theme.FocusTrack
 import com.example.mw_project.ui.theme.Mw_projectTheme
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
@@ -93,17 +104,66 @@ fun FocusApp(store: TokenStore, api: FocusApi) {
     }
 }
 
+enum class Tab(val label: String) { HOME("홈"), BLOG("블로그") }
+
 @Composable
 fun MainShell(session: AuthSession, api: FocusApi) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        ScreenHeader(title = "포토블로그", subtitle = "${session.username} 님", onLogout = api::logout)
-        Box(Modifier.weight(1f)) { PhotoBlogScreen(api.http) }
+    var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    val homeState = remember(session.token) { HomeState() }  // 탭을 오가도 홈 데이터 유지
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().background(FocusBg).systemBarsPadding()) {
+        when (tab) {
+            Tab.HOME -> ScreenHeader(
+                title = "오늘의 Focus",
+                subtitle = listOfNotNull(homeState.data?.stats?.date?.let(Format::koreanDate), "${session.username} 님")
+                    .joinToString(" · "),
+                onLogout = api::logout,
+                onRefresh = { scope.launch { homeState.load(api) } },
+                refreshing = homeState.loading,
+            )
+            Tab.BLOG -> ScreenHeader(title = "포토블로그", subtitle = "${session.username} 님", onLogout = api::logout)
+        }
+        Box(Modifier.weight(1f)) {
+            when (tab) {
+                Tab.HOME -> HomeScreen(api, homeState)
+                Tab.BLOG -> PhotoBlogScreen(api.http)
+            }
+        }
+        BottomTabs(tab, onSelect = { tab = it })
     }
 }
 
-/** 목업 .head: 흰 배경 · 굵은 제목 · 회색 부제 + 로그아웃. */
+/** 목업 .tab: 흰 배경 · 둥근 사각 아이콘 · 선택 시 인디고. */
 @Composable
-fun ScreenHeader(title: String, subtitle: String, onLogout: () -> Unit) {
+fun BottomTabs(selected: Tab, onSelect: (Tab) -> Unit) {
+    HorizontalDivider(color = FocusTrack)
+    Row(Modifier.fillMaxWidth().background(Color.White).height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+        Tab.entries.forEach { t ->
+            val on = t == selected
+            Column(
+                Modifier.weight(1f).fillMaxHeight()
+                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(t) }),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(Modifier.size(22.dp).background(if (on) FocusIndigo else FocusTabIcon, RoundedCornerShape(7.dp)))
+                Spacer(Modifier.height(3.dp))
+                Text(t.label, fontSize = 11.sp, color = if (on) FocusIndigo else FocusMute,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+    }
+}
+
+/** 목업 .head: 흰 배경 · 굵은 제목 · 회색 부제 + (새로고침) · 로그아웃. */
+@Composable
+fun ScreenHeader(
+    title: String,
+    subtitle: String,
+    onLogout: () -> Unit,
+    onRefresh: (() -> Unit)? = null,
+    refreshing: Boolean = false,
+) {
     var confirm by remember { mutableStateOf(false) }
     Surface(color = Color.White) {
         Row(
@@ -113,6 +173,11 @@ fun ScreenHeader(title: String, subtitle: String, onLogout: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 20.sp, fontWeight = FontWeight.Black)
                 Text(subtitle, fontSize = 12.sp, color = FocusMute)
+            }
+            if (onRefresh != null) {
+                TextButton(onClick = onRefresh, enabled = !refreshing) {
+                    Text(if (refreshing) "불러오는 중" else "새로고침", color = if (refreshing) FocusMute else FocusIndigo)
+                }
             }
             TextButton(onClick = { confirm = true }) { Text("로그아웃", color = FocusIndigo) }
         }
