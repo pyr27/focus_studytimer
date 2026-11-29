@@ -13,11 +13,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.mw_project.auth.LoginScreen
+import com.example.mw_project.data.API_BASE_URL
+import com.example.mw_project.data.AuthSession
+import com.example.mw_project.data.FocusApi
+import com.example.mw_project.data.TokenStore
+import com.example.mw_project.ui.theme.FocusDivider
+import com.example.mw_project.ui.theme.FocusIndigo
+import com.example.mw_project.ui.theme.FocusMute
+import com.example.mw_project.ui.theme.Mw_projectTheme
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
@@ -36,8 +49,8 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.*
 
-// 서버 주소: 클라우드(PythonAnywhere) 배포 주소
-const val SITE_URL = "https://pyr.pythonanywhere.com"
+// 서버 주소: app/build.gradle.kts 의 focusApiBaseUrl 한 곳에서 관리 (기본 http://10.0.2.2:8000)
+val SITE_URL: String = API_BASE_URL
 
 // 편의 기능 ②: 온디바이스 이미지 라벨링 결과
 data class ImageLabel(val text: String, val confidence: Float)
@@ -55,21 +68,71 @@ data class Post(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val store = TokenStore(this)
+        val api = FocusApi(store)
         setContent {
-            MaterialTheme {
+            Mw_projectTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    PhotoBlogScreen()
+                    FocusApp(store, api)
                 }
             }
         }
     }
 }
 
+/** 토큰이 없으면 로그인, 있으면 메인 화면 (재실행 시 저장된 토큰으로 자동 로그인). */
 @Composable
-fun PhotoBlogScreen() {
+fun FocusApp(store: TokenStore, api: FocusApi) {
+    val session by store.session.collectAsState()
+    val notice by store.notice.collectAsState()
+    val current = session
+    if (current == null) {
+        LoginScreen(api, notice)
+    } else {
+        MainShell(current, api)
+    }
+}
+
+@Composable
+fun MainShell(session: AuthSession, api: FocusApi) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        ScreenHeader(title = "포토블로그", subtitle = "${session.username} 님", onLogout = api::logout)
+        Box(Modifier.weight(1f)) { PhotoBlogScreen(api.http) }
+    }
+}
+
+/** 목업 .head: 흰 배경 · 굵은 제목 · 회색 부제 + 로그아웃. */
+@Composable
+fun ScreenHeader(title: String, subtitle: String, onLogout: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    Surface(color = Color.White) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                Text(subtitle, fontSize = 12.sp, color = FocusMute)
+            }
+            TextButton(onClick = { confirm = true }) { Text("로그아웃", color = FocusIndigo) }
+        }
+    }
+    HorizontalDivider(color = FocusDivider)
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("로그아웃") },
+            text = { Text("저장된 로그인 정보를 삭제할까요?") },
+            confirmButton = { TextButton(onClick = { confirm = false; onLogout() }) { Text("로그아웃") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("취소") } },
+        )
+    }
+}
+
+@Composable
+fun PhotoBlogScreen(client: OkHttpClient) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val client = remember { OkHttpClient() }
 
     var posts by remember { mutableStateOf<List<Post>>(emptyList()) }
     var statusText by remember { mutableStateOf("동기화 버튼을 눌러주세요") }
@@ -145,9 +208,9 @@ fun PhotoBlogScreen() {
                         "yyyy-MM-dd'T'HH:mm:ssXXX", Locale.getDefault()
                     ).format(Date())
 
+                    // author 는 보내지 않는다: 토큰(AuthInterceptor)으로 인증된 사용자를 서버가 게시자로 지정
                     val bodyBuilder = MultipartBody.Builder()
                         .setType(MultipartBody.FORM)
-                        .addFormDataPart("author", "1")
                         .addFormDataPart("title", title)
                         .addFormDataPart("text", text)
                         .addFormDataPart("created_date", now)

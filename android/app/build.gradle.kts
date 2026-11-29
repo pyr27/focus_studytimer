@@ -17,6 +17,12 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // 서버 주소는 여기 한 곳에서 관리. 기본값 = 에뮬레이터에서 본 PC 의 localhost (runserver)
+        // 바꾸려면: ./gradlew assembleDebug -PfocusApiBaseUrl=https://pyr.pythonanywhere.com
+        //          또는 gradle.properties 에 focusApiBaseUrl=... 추가
+        val apiBaseUrl = providers.gradleProperty("focusApiBaseUrl").getOrElse("http://10.0.2.2:8000")
+        buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl.trimEnd('/')}\"")
     }
 
     buildTypes {
@@ -32,6 +38,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -56,4 +63,8 @@ dependencies {
     // On-device image labeling (ML Kit, bundled model) + Task.await()
     implementation("com.google.mlkit:image-labeling:17.0.9")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+    // C1: 토큰 암호화 보관 (EncryptedSharedPreferences)
+    implementation("androidx.security:security-crypto:1.1.0")
+    // 로컬 단위 테스트에서 org.json 실제 구현 사용 (Android 스텁 대신)
+    testImplementation("org.json:json:20240303")
 }
