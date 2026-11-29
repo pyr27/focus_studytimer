@@ -38,7 +38,7 @@ from collections import Counter, namedtuple
 from datetime import datetime
 from pathlib import Path
 
-from frame_logger import new_log_path
+from frame_logger import default_log_dir, new_log_path
 
 LABELS = ('study', 'phone', 'away')
 KO = {'study': '공부', 'phone': '딴짓', 'away': '비움'}
@@ -421,7 +421,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='Edge 프레임 로그 vs 정답 로그 정확도 평가')
     ap.add_argument('edge_csv', nargs='?', help='logs/edge_*.csv (생략 시 최근 쌍)')
     ap.add_argument('gt_csv', nargs='?', help='logs/gt_*.csv')
-    ap.add_argument('--log-dir', default=os.environ.get('LOG_DIR', 'logs'), help='최근 쌍을 찾을 폴더')
+    ap.add_argument('--log-dir', default=str(default_log_dir()), help='최근 쌍을 찾을 폴더 (기본 LOG_DIR 또는 edge/logs)')
     ap.add_argument('--out-dir', default=None, help='결과 md/png 폴더 (기본 --log-dir)')
     ap.add_argument('--phone-gap', type=float, default=float(os.environ.get('PHONE_GAP_SEC', 1)),
                     help='휴대폰 연속 검출로 볼 최대 끊김(초), Edge PHONE_GAP_SEC 과 같게')
