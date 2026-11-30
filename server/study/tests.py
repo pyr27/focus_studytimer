@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timedelta
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework import status
@@ -23,6 +24,7 @@ class StudyAPITestBase(APITestCase):
         cls.other = User.objects.create_user('other', password='pw-other-12345')
 
     def setUp(self):
+        cache.clear()  # 집계 캐시가 테스트 사이에 남지 않게
         self.auth(self.me)
 
     def auth(self, user):

@@ -56,7 +56,7 @@ Friendship(from_user, to_user, status[pending|accepted], created_at)
 
 ## 비기능
 - 보안: 모든 쓰기 API Token 필수, 소유자 외 404, 이미지 업로드 크기/형식 검증
-- 성능: 집계·랭킹 LocMemCache 60s, 세션 생성 시 캐시 무효화, 랭킹 30req/min 스로틀
+- 성능 (S2): 일/월 집계 API LocMemCache 60s (`X-Cache: HIT|MISS`), 사용자별 세대 번호 키 → 세션 저장 · 삭제 시그널(`study/signals.py`)이 그 사용자 캐시만 무효화. 랭킹 30req/min 스로틀(예정)
 - 오프라인 (E4): Edge 는 세션 · 이벤트를 먼저 `edge/queue.sqlite3` 에 저장하고 보낸 뒤 지운다.
   서버 불통 · 5xx 면 남겨 두고 2 → 4 → 8 … 최대 300초 간격으로 재전송, 프로그램을 다시 켜도 남은 것부터 전송.
   중복 방지: 큐는 같은 세션(`client_uuid`)을 한 번만 저장, 서버는 같은 `client_uuid` 세션 · 같은 (`session_uuid`, `type`, `at`) 이벤트를 기존 건(200)으로 반환.

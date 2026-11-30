@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from .models import FocusEvent, StudySession
 from .models import MeasureState
 from .serializers import ControlSerializer, FocusEventSerializer, StatusReportSerializer, StudySessionSerializer
-from .stats import daily_summary, live_status, set_enabled
+from .stats import cached_stats, daily_summary, live_status, monthly_summary, parse_month, set_enabled
 
 # Token 이 첫 번째여야 비인증 응답이 403 이 아닌 401 (WWW-Authenticate: Token)
 AUTH = [TokenAuthentication, SessionAuthentication]
@@ -105,8 +105,24 @@ class FocusEventViewSet(OwnedViewSet):
 @authentication_classes(AUTH)
 @permission_classes([IsAuthenticated])
 def daily_stats(request):
-    """하루(서버 시간대, 세션 시작 시각 기준) 합계와 집중도 = focus_sec / present_sec."""
-    return Response(daily_summary(request.user, parse_date(request)))
+    """하루(서버 시간대, 세션 시작 시각 기준) 합계와 집중도 = focus_sec / present_sec. 60초 캐시 (X-Cache 헤더)."""
+    day = parse_date(request)
+    data, hit = cached_stats(request.user, f'daily:{day.isoformat()}', lambda: daily_summary(request.user, day))
+    return Response(data, headers={'X-Cache': hit})
+
+
+@api_view(['GET'])
+@authentication_classes(AUTH)
+@permission_classes([IsAuthenticated])
+def monthly_stats(request):
+    """?month=YYYY-MM (생략 시 이번 달) 날짜별 focus_sec 등. 60초 캐시, 세션 생성 시 그 사용자 캐시 무효화."""
+    raw = request.query_params.get('month')
+    try:
+        first = parse_month(raw) if raw else timezone.localdate().replace(day=1)
+    except ValueError:
+        raise ValidationError({'month': 'YYYY-MM 형식이어야 합니다.'})
+    data, hit = cached_stats(request.user, f'monthly:{first:%Y-%m}', lambda: monthly_summary(request.user, first))
+    return Response(data, headers={'X-Cache': hit})
 
 
 @api_view(['GET', 'PUT'])

@@ -89,6 +89,24 @@ Content-Type: application/json
  "sessions": 2, "focus_rate": 0.8889}
 ```
 
+### `GET /api/stats/monthly/?month=2026-12` — 월 집계 (달력 히트맵용)
+`month` 생략 시 이번 달 (Asia/Seoul). 그달 모든 날짜를 1일부터 순서대로, 세션 없는 날은 0. 날짜 기준은 일 집계와 같다 (세션 `started_at`).
+```json
+200 OK
+{"month": "2026-12",
+ "days": [{"date": "2026-12-01", "focus_sec": 0.0, "present_sec": 0.0, "distracted_sec": 0.0, "sessions": 0},
+          {"date": "2026-12-02", "focus_sec": 0.0, "present_sec": 0.0, "distracted_sec": 0.0, "sessions": 0},
+          {"date": "2026-12-03", "focus_sec": 4000.0, "present_sec": 4600.0, "distracted_sec": 600.0, "sessions": 2},
+          "… 31일까지"],
+ "total_focus_sec": 4400.0, "max_focus_sec": 4000.0, "active_days": 2}
+```
+형식이 `YYYY-MM` 이 아니면 400 `{"month": ["YYYY-MM 형식이어야 합니다."]}`
+
+### 집계 캐시 (일 · 월 공통)
+- 결과를 **60초** 캐시 (LocMemCache). 응답 헤더 `X-Cache: HIT` (캐시) / `MISS` (새로 계산)
+- 캐시 키는 사용자별 → 다른 사용자 값이 섞이지 않음
+- 세션이 생성 · 수정 · 삭제되면(API · admin 모두) **그 사용자의** 일/월 캐시만 즉시 무효화 → 방금 끝난 세션이 바로 반영
+
 ### curl 예시
 ```bash
 TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api-token-auth/ -d username=admin -d password=password | python -c "import sys,json;print(json.load(sys.stdin)['token'])")
