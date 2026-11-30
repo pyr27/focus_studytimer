@@ -3,15 +3,17 @@ from datetime import date as date_cls
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import FocusEvent, StudySession
+from .models import FocusEvent, StudyNote, StudySession
 from .models import MeasureState
-from .serializers import ControlSerializer, FocusEventSerializer, StatusReportSerializer, StudySessionSerializer
+from .serializers import (ControlSerializer, FocusEventSerializer, StatusReportSerializer, StudyNoteSerializer,
+                          StudySessionSerializer)
 from .stats import cached_stats, daily_summary, live_status, monthly_summary, parse_month, set_enabled
 
 # Token 이 첫 번째여야 비인증 응답이 403 이 아닌 401 (WWW-Authenticate: Token)
@@ -99,6 +101,37 @@ class FocusEventViewSet(OwnedViewSet):
         uuid = serializer.validated_data.get('session_uuid')
         session = StudySession.objects.filter(user=self.request.user, client_uuid=uuid).first() if uuid else None
         serializer.save(user=self.request.user, session=session)
+
+
+class StudyNoteViewSet(viewsets.ModelViewSet):
+    """공부 기록 CRUD (S5). Token 필수 (세션 로그인 불가), 본인 것만 (타인 것은 404).
+    ?date=YYYY-MM-DD → 그날 기록 (0 또는 1건), ?month=YYYY-MM → 그달 기록."""
+
+    serializer_class = StudyNoteSerializer
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        qs = StudyNote.objects.filter(user=self.request.user)
+        params = self.request.query_params
+        if 'date' in params:
+            qs = qs.filter(date=parse_date(self.request))
+        if params.get('month'):
+            try:
+                first = parse_month(params['month'])
+            except ValueError:
+                raise ValidationError({'month': 'YYYY-MM 형식이어야 합니다.'})
+            qs = qs.filter(date__year=first.year, date__month=first.month)
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+    def perform_destroy(self, instance):
+        if instance.image:
+            instance.image.delete(save=False)
+        instance.delete()
 
 
 @api_view(['GET'])

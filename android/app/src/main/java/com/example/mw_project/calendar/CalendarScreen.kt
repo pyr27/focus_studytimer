@@ -40,7 +40,9 @@ import com.example.mw_project.data.ApiError
 import com.example.mw_project.data.ApiResult
 import com.example.mw_project.data.FocusApi
 import com.example.mw_project.data.MonthlyStats
+import com.example.mw_project.data.StudyNote
 import com.example.mw_project.data.StudySession
+import com.example.mw_project.data.noteOn
 import com.example.mw_project.data.monthlyStats
 import com.example.mw_project.data.sessionsOn
 import com.example.mw_project.home.ErrorCard
@@ -62,6 +64,8 @@ import com.example.mw_project.ui.theme.Heat3
 import com.example.mw_project.ui.theme.Heat4
 import com.example.mw_project.ui.theme.HeatEmpty
 import com.example.mw_project.ui.theme.HeatEmptyText
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** 달력 탭 상태 (탭을 오가도 유지되도록 MainShell 에서 remember). */
@@ -76,6 +80,11 @@ class CalendarState(today: String) {
     var daySessions by mutableStateOf<List<StudySession>>(emptyList())
     var dayLoading by mutableStateOf(false)
     var dayError by mutableStateOf<ApiError?>(null)
+
+    // 그날 공부 기록 (C5)
+    var note by mutableStateOf<StudyNote?>(null)
+    var noteLoaded by mutableStateOf(false)
+    var noteError by mutableStateOf<ApiError?>(null)
 
     suspend fun load(api: FocusApi) {
         loading = true
@@ -94,26 +103,36 @@ class CalendarState(today: String) {
         // 오늘이 있는 달이면 오늘, 아니면 선택 해제
         selected = today.takeIf { YearMonth.of(it) == month }
         daySessions = emptyList()
+        note = null; noteLoaded = false
         load(api)
     }
 
     suspend fun select(api: FocusApi, date: String) {
+        if (selected != date) { note = null; noteLoaded = false; daySessions = emptyList() }
         selected = date
         loadDay(api, date)
     }
 
-    private suspend fun loadDay(api: FocusApi, date: String) {
-        // 세션 없는 날은 요청 생략
+    /** 그날 세션 목록 + 공부 기록을 함께 불러온다 (세션 없는 날은 세션 요청 생략). */
+    private suspend fun loadDay(api: FocusApi, date: String) = coroutineScope {
+        dayLoading = true
+        val noteReq = async { api.noteOn(date) }
         if ((monthly?.day(date)?.sessions ?: 1) == 0) {
             daySessions = emptyList(); dayError = null
-            return
-        }
-        dayLoading = true
-        when (val r = api.sessionsOn(date)) {
+        } else when (val r = api.sessionsOn(date)) {
             is ApiResult.Success -> if (selected == date) { daySessions = r.data; dayError = null }
             is ApiResult.Failure -> if (selected == date) dayError = r.error
         }
+        when (val r = noteReq.await()) {
+            is ApiResult.Success -> if (selected == date) { note = r.data; noteLoaded = true; noteError = null }
+            is ApiResult.Failure -> if (selected == date) noteError = r.error
+        }
         dayLoading = false
+    }
+
+    /** 기록 저장 · 삭제 후 화면 반영 */
+    fun noteChanged(date: String, updated: StudyNote?) {
+        if (selected == date) { note = updated; noteLoaded = true; noteError = null }
     }
 }
 

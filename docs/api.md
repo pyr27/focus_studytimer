@@ -157,6 +157,40 @@ Content-Type: application/json
 ```
 앱 표시: `OFFLINE` → Edge 꺼짐 · `measuring=false` → 측정 대기 · `PRESENT` → 공부 중 · `DISTRACTED` → 딴짓 · `IDLE` → 자리 비움
 
+## 공부 기록 (S5)
+
+공통: **Token 필수** (웹 세션 로그인으로는 불가) → 없으면 401. 본인 기록만 보이고, 다른 사용자의 기록 id 로 접근하면 404.
+사용자 · 날짜당 1개. `tags` 는 앱이 사진에서 ML Kit(온디바이스)로 뽑은 라벨 (사용자가 고칠 수 있음).
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/api/notes/?date=2026-12-05` | 그날 기록 (0 또는 1건 배열) |
+| GET | `/api/notes/?month=2026-12` | 그달 기록 (최신 날짜순) · 둘 다 없으면 전체 |
+| POST | `/api/notes/` | 새 기록 (그 날짜에 이미 있으면 400) |
+| GET · PATCH · PUT · DELETE | `/api/notes/{id}/` | 조회 · 수정 · 삭제 (삭제 시 사진 파일도 지움) |
+
+JSON 또는 multipart (사진 포함). multipart 에서 `tags` 는 JSON 문자열.
+```http
+POST /api/notes/
+Authorization: Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b
+Content-Type: multipart/form-data; boundary=…
+
+date=2026-12-05
+content=• 알고리즘 — DP 점화식 복습 (LIS, 배낭)
+tags=["Text", "Notebook", "Handwriting"]
+image=<note.jpg>
+```
+```json
+201 Created
+{"id": 3, "date": "2026-12-05", "content": "• 알고리즘 — DP 점화식 복습 (LIS, 배낭)",
+ "image": "http://127.0.0.1:8000/media/notes/1/c09ebe81c09441c8ac006a2f82e05ca2.jpg",
+ "tags": ["Text", "Notebook", "Handwriting"],
+ "created_at": "2026-12-05T21:00:00.120000+09:00", "updated_at": "2026-12-05T21:00:00.120000+09:00"}
+```
+- 수정: `PATCH /api/notes/3/` 에 바꿀 필드만. 새 `image` 를 보내면 교체(옛 파일 삭제), `remove_image=true` 면 사진 삭제
+- 검증 (400): 같은 날짜 중복 `{"date": [...]}` · 태그는 문자열 목록, 최대 10개 · 40자 이하 (앞뒤 공백 · 빈 값 · 중복은 정리) · 사진은 이미지 파일 5MB 이하
+- 사진 파일 이름은 무작위(`notes/<user id>/<uuid>.jpg`) — 원래 파일 이름 · 날짜가 URL 에 드러나지 않음
+
 ## 응답 예시 (목표) — `/api/stats/daily/` + 목표 (S3 이후)
 ```json
 {"date":"2026-12-05","present_sec":14520,"distracted_sec":720,"focus_sec":13800,"sessions":4,"focus_rate":0.95,"goal_sec":14400,"goal_met":false}

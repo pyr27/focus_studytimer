@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -101,6 +102,10 @@ class FocusApi(private val store: TokenStore, private val baseUrl: String = API_
                 .put(json.toRequestBody("application/json; charset=utf-8".toMediaType())).build(),
             parse,
         )
+
+    /** 인증 요청 (POST/PATCH/DELETE 등, 본문 = multipart 등 임의). */
+    internal suspend fun <T> send(method: String, path: String, body: RequestBody?, parse: (String) -> T): ApiResult<T> =
+        call(Request.Builder().url("$baseUrl$path").header("Accept", "application/json").method(method, body).build(), parse)
 
     private suspend fun <T> call(request: Request, parse: (String) -> T): ApiResult<T> = withContext(Dispatchers.IO) {
         try {
