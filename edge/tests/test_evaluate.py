@@ -34,7 +34,7 @@ def label_at(sec):
 
 def write_edge(path, end=200, phone_flicker=False):
     """시나리오대로 얼굴·폰 검출을 만들고 FocusTracker 의 실시간 state 를 기록."""
-    tr = FocusTracker(absent_sec=30, confirm_frames=3, phone_sec=10, phone_gap_sec=1)
+    tr = FocusTracker(absent_sec=30, confirm_frames=3)  # 폰 기준은 params 기본값 (V6: 시작 5초 · 해제 3초)
     with open(path, 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f, lineterminator='\n')
         w.writerow(('ts', 'owner_seen', 'phone_seen', 'person_count', 'state'))
@@ -101,8 +101,8 @@ class EvaluateScenarioTest(unittest.TestCase):
 
     def test_latency_uses_live_state(self):
         rows = {r['kind']: r for r in ev.latency_table(self.m['face_phone']['latencies'])}
-        self.assertAlmostEqual(rows['study→phone']['mean'], 9.9, delta=0.3)   # PHONE_SEC 확인
-        self.assertAlmostEqual(rows['phone→study']['mean'], 10.0, delta=0.3)
+        self.assertAlmostEqual(rows['study→phone']['mean'], 4.9, delta=0.3)   # PHONE_SEC(5) 확인
+        self.assertAlmostEqual(rows['phone→study']['mean'], 3.0, delta=0.3)   # PHONE_END_SEC(3) 해제
         self.assertAlmostEqual(rows['study→away']['mean'], 30.0, delta=0.3)   # ABSENT_SEC
         face_rows = {r['kind'] for r in ev.latency_table(self.m['face']['latencies'])}
         self.assertEqual(face_rows, {'study→away'})  # 얼굴만: 폰 전환은 전환이 아님

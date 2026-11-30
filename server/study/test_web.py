@@ -69,3 +69,39 @@ class DashboardTest(TestCase):
         self.assertEqual(duration(40), '40초')
         self.assertEqual(minutes(3120), '52분')
         self.assertEqual(minutes(None), '0초')
+
+
+@override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
+class DashboardControlTest(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.me = User.objects.create_user('me', password='pw-me-12345')
+        cls.other = User.objects.create_user('other', password='pw-other-12345')
+
+    def test_toggle_requires_login_and_post(self):
+        res = self.client.post('/dashboard/control/', {'enabled': '1'})
+        self.assertEqual(res.status_code, 302)
+        self.assertIn('/accounts/login/', res['Location'])
+        self.client.force_login(self.me)
+        self.assertEqual(self.client.get('/dashboard/control/').status_code, 405)
+
+    def test_toggle_on_off_only_mine(self):
+        from .models import MeasureState
+        self.client.force_login(self.me)
+        res = self.client.post('/dashboard/control/', {'enabled': '1'})
+        self.assertRedirects(res, '/dashboard/')
+        self.assertTrue(MeasureState.objects.get(user=self.me).enabled)
+        self.assertFalse(MeasureState.for_user(self.other).enabled)
+        html = self.client.get('/dashboard/').content.decode()
+        self.assertIn('카메라 측정 ON', html)
+        self.assertIn('aria-checked="true"', html)
+        self.client.post('/dashboard/control/', {'enabled': '0'})
+        self.assertFalse(MeasureState.objects.get(user=self.me).enabled)
+        self.assertIn('카메라 측정 OFF', self.client.get('/dashboard/').content.decode())
+
+    def test_dashboard_embeds_live_status_and_session_auth_can_read_status_api(self):
+        self.client.force_login(self.me)
+        res = self.client.get('/dashboard/')
+        self.assertEqual(res.context['live']['state'], 'OFFLINE')
+        self.assertIn('id="live-init"', res.content.decode())
+        self.assertEqual(self.client.get('/api/status/').status_code, 200)  # 페이지 JS 가 세션 쿠키로 조회

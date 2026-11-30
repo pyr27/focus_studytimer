@@ -53,6 +53,13 @@
     .datepick input{border:1.5px solid var(--track);border-radius:10px;padding:5px 8px;font-family:inherit;font-size:13px}
     @media (max-width:420px){.big{font-size:34px}.ring{width:96px;height:96px}.ring b{width:72px;height:72px;font-size:17px}
       .hide-sm{display:none}}
+    /* 측정 ON/OFF (목업 .toggle) + 실시간 상태 */
+    .pill.r{background:#FDE2E2;color:#C0392B}
+    .measure .title{font-size:15px;font-weight:700}
+    .switch{width:52px;height:30px;border-radius:999px;border:0;background:#D7DCE6;position:relative;cursor:pointer;flex:none;transition:background .15s}
+    .switch::after{content:'';position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+    .switch[aria-checked="true"]{background:var(--green)}.switch[aria-checked="true"]::after{left:26px}
+    .switch:focus-visible{outline:3px solid #C7C7F3;outline-offset:2px}
   </style>
 </head>
 <body>
@@ -77,6 +84,22 @@
   </header>
 
   <main class="wrap">
+    <section class="card span2 measure">
+      <div class="row">
+        <div>
+          <h3>측정</h3>
+          <div class="title">카메라 측정 {% if live.enabled %}ON{% else %}OFF{% endif %}</div>
+          <div style="margin-top:8px"><span id="live-pill" class="pill m" aria-live="polite">상태 확인 중…</span></div>
+          <p class="note" id="live-note">{% if live.enabled %}끄면 진행 중인 세션을 닫아 저장해요{% else %}켜면 PC 의 Edge 가 얼굴 식별을 시작해요{% endif %}</p>
+        </div>
+        <form method="post" action="{% url 'dashboard-control' %}">{% csrf_token %}
+          <input type="hidden" name="enabled" value="{% if live.enabled %}0{% else %}1{% endif %}">
+          <button class="switch" type="submit" role="switch" aria-checked="{% if live.enabled %}true{% else %}false{% endif %}"
+                  aria-label="{% if live.enabled %}측정 종료{% else %}측정 시작{% endif %}"
+                  title="{% if live.enabled %}측정 종료{% else %}측정 시작{% endif %}"></button>
+        </form>
+      </div>
+    </section>
     <section class="card">
       <div class="row">
         <div>
@@ -130,5 +153,42 @@
       {% endif %}
     </section>
   </main>
+  {{ live|json_script:"live-init" }}
+  <script>
+  // 실시간 상태: Edge 가 5초마다 보고 → 5초마다 /api/status/ 조회 (세션 쿠키 인증)
+  (function () {
+    var pill = document.getElementById('live-pill');
+    function hms(sec) {
+      sec = Math.max(0, Math.floor(sec || 0));
+      var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60;
+      return [h, m, s].map(function (v) { return String(v).padStart(2, '0'); }).join(':');
+    }
+    function render(st) {
+      var text, cls;
+      if (!st || !st.online) { text = 'Edge 꺼짐'; cls = 'm'; }
+      else if (!st.measuring) { text = '측정 대기'; cls = 'b'; }
+      else if (st.state === 'PRESENT') { text = '● 공부 중 · ' + hms(st.present_sec); cls = 'g'; }
+      else if (st.state === 'DISTRACTED') { text = '● 딴짓 중 · ' + hms(st.present_sec); cls = 'o'; }
+      else { text = '자리 비움'; cls = 'r'; }
+      pill.textContent = text;
+      pill.className = 'pill ' + cls;
+    }
+    var prevInSession = null;
+    function refresh() {
+      fetch('{% url "status" %}', {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (st) {
+          if (!st) return;
+          render(st);
+          var inSession = st.online && st.measuring && (st.state === 'PRESENT' || st.state === 'DISTRACTED');
+          if (prevInSession === true && !inSession) location.reload();  // 세션이 닫히면 통계 갱신
+          prevInSession = inSession;
+        })
+        .catch(function () { /* 네트워크 오류: 다음 주기에 다시 */ });
+    }
+    render(JSON.parse(document.getElementById('live-init').textContent));
+    setInterval(refresh, 5000);
+  })();
+  </script>
 </body>
 </html>

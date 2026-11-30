@@ -1,6 +1,30 @@
 from rest_framework import serializers
 
-from .models import FocusEvent, StudySession
+from .models import FocusEvent, MeasureState, StudySession
+
+
+class ControlSerializer(serializers.ModelSerializer):
+    """GET/PUT /api/control/ : {enabled} (앱 · 웹의 측정 시작/종료)"""
+
+    class Meta:
+        model = MeasureState
+        fields = ('enabled', 'enabled_changed_at')
+        read_only_fields = ('enabled_changed_at',)
+        extra_kwargs = {'enabled': {'required': True}}
+
+
+class StatusReportSerializer(serializers.ModelSerializer):
+    """PUT /api/status/ : Edge 의 5초 보고 (상태 + 진행 중 세션 누적 시간)"""
+
+    class Meta:
+        model = MeasureState
+        fields = ('state', 'measuring', 'session_started_at', 'present_sec', 'distracted_sec', 'focus_sec')
+        extra_kwargs = {'state': {'required': True}}
+
+    def validate(self, attrs):
+        if attrs.get('distracted_sec', 0) > attrs.get('present_sec', 0):
+            raise serializers.ValidationError({'distracted_sec': 'present_sec 보다 클 수 없습니다.'})
+        return attrs
 
 
 class StudySessionSerializer(serializers.ModelSerializer):

@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -89,8 +91,18 @@ class FocusApi(private val store: TokenStore, private val baseUrl: String = API_
     fun logout() = store.clear()
 
     /** 인증 GET → JSON 문자열을 parse 로 변환. 401 이면 Unauthorized (토큰은 인터셉터가 이미 삭제). */
-    internal suspend fun <T> get(path: String, parse: (String) -> T): ApiResult<T> = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url("$baseUrl$path").header("Accept", "application/json").build()
+    internal suspend fun <T> get(path: String, parse: (String) -> T): ApiResult<T> =
+        call(Request.Builder().url("$baseUrl$path").header("Accept", "application/json").build(), parse)
+
+    /** 인증 PUT (JSON 본문). */
+    internal suspend fun <T> putJson(path: String, json: String, parse: (String) -> T): ApiResult<T> =
+        call(
+            Request.Builder().url("$baseUrl$path").header("Accept", "application/json")
+                .put(json.toRequestBody("application/json; charset=utf-8".toMediaType())).build(),
+            parse,
+        )
+
+    private suspend fun <T> call(request: Request, parse: (String) -> T): ApiResult<T> = withContext(Dispatchers.IO) {
         try {
             http.newCall(request).execute().use { res ->
                 when {

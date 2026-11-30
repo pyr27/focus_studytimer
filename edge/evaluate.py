@@ -11,8 +11,10 @@
 
 '측정' 은 Edge 가 세션 결과로 기록하는 값과 같도록 프레임 로그의 실시간 state 를 보정한다
 (presence.FocusTracker 와 같은 규칙):
-  - 딴짓: DISTRACTED 는 PHONE_SEC 확인 뒤에 표시되므로 시작을 휴대폰 첫 검출(PHONE_GAP_SEC 이내 연속)로,
-          끝을 마지막 검출로 당긴다.
+  - 딴짓: DISTRACTED 는 PHONE_SEC(5초) 확인 뒤에 표시되므로 시작을 휴대폰 첫 검출(PHONE_GAP_SEC 이내 연속)로,
+          PHONE_END_SEC(3초) 미검출 뒤에 해제되므로 끝을 마지막 검출로 당긴다.
+          phone_seen 은 Edge 가 PHONE_CLASSES(기본 cell phone · remote)로 집계한 값이다 (V6 이전 로그는 cell phone 만).
+  기본 파라미터는 params.py 를 Edge 와 함께 쓴다.
   - 세션 종료: IDLE 은 ABSENT_SEC 미인식 뒤에 표시되므로 마지막 얼굴 인식 이후를 away 로 바꾼다.
 감지 지연은 보정 전 실시간 state 로 잰다 (화면 표시가 실제 전환을 얼마나 늦게 따라오는가).
 
@@ -30,7 +32,6 @@
 import argparse
 import bisect
 import csv
-import os
 import statistics
 import sys
 import unicodedata
@@ -38,6 +39,7 @@ from collections import Counter, namedtuple
 from datetime import datetime
 from pathlib import Path
 
+import params
 from frame_logger import default_log_dir, new_log_path
 
 LABELS = ('study', 'phone', 'away')
@@ -124,7 +126,7 @@ def runs(labels):
     return out
 
 
-def correct_labels(frames, phone_gap=1.0):
+def correct_labels(frames, phone_gap=params.DEFAULT_PHONE_GAP_SEC):
     """실시간 state → Edge 세션 결과 기준 라벨 (프레임별). 규칙은 모듈 설명 참고."""
     live = [STATE_TO_LABEL.get(fr.state, 'away') for fr in frames]
     out = list(live)
@@ -264,7 +266,7 @@ def latency_table(items):
     return rows
 
 
-def evaluate(frames, gt, phone_gap=1.0):
+def evaluate(frames, gt, phone_gap=params.DEFAULT_PHONE_GAP_SEC):
     if not frames or not gt:
         raise ValueError('빈 로그')
     start, end = max(frames[0].ts, gt[0][0]), min(frames[-1].ts, gt[-1][0])
@@ -372,7 +374,9 @@ def render_md(rep, edge_path, gt_path, png_name=None):
            f'- Edge 로그: `{edge_path}` ({rep["frames"]}프레임, {rep["fps"]:.1f} FPS)',
            f'- 정답 로그: `{gt_path}`',
            f'- 평가 구간: {hms(rep["start"])} ~ {hms(rep["end"])} ({rep["nbins"]}초, 1초 단위)',
-           f'- 보정 파라미터: PHONE_GAP_SEC={rep["phone_gap"]:g}', '',
+           f'- 보정 파라미터: PHONE_GAP_SEC={rep["phone_gap"]:g}',
+           f'- Edge 판정 기준 (이 PC 의 환경변수/기본값): PHONE_CLASSES={",".join(params.phone_classes())} · '
+           f'PHONE_SEC={params.phone_sec():g} · PHONE_END_SEC={params.phone_end_sec():g}', '',
            '## 비교군 요약', ''] + md_table(SUMMARY_HEAD, summary_rows(rep))
     for m in rep['methods']:
         out += ['', f'## 혼동표 — {m["name"]} (초, 행=정답 열=측정)', '']
@@ -423,7 +427,7 @@ def main(argv=None):
     ap.add_argument('gt_csv', nargs='?', help='logs/gt_*.csv')
     ap.add_argument('--log-dir', default=str(default_log_dir()), help='최근 쌍을 찾을 폴더 (기본 LOG_DIR 또는 edge/logs)')
     ap.add_argument('--out-dir', default=None, help='결과 md/png 폴더 (기본 --log-dir)')
-    ap.add_argument('--phone-gap', type=float, default=float(os.environ.get('PHONE_GAP_SEC', 1)),
+    ap.add_argument('--phone-gap', type=float, default=params.phone_gap_sec(),
                     help='휴대폰 연속 검출로 볼 최대 끊김(초), Edge PHONE_GAP_SEC 과 같게')
     ap.add_argument('--no-plot', action='store_true', help='타임라인 PNG 생략')
     args = ap.parse_args(argv)

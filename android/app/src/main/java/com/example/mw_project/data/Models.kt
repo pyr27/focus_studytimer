@@ -65,3 +65,44 @@ suspend fun FocusApi.dailyStats(): ApiResult<DailyStats> = get("/api/stats/daily
 /** 최신순(서버 정렬 -started_at) 상위 limit 건. */
 suspend fun FocusApi.recentSessions(limit: Int = 10): ApiResult<List<StudySession>> =
     get("/api/sessions/") { parseSessions(it).take(limit) }
+
+/** GET/PUT /api/control/ */
+data class ControlState(val enabled: Boolean)
+
+/** GET /api/status/ (server/study/stats.py live_status). 15초 넘게 보고가 없으면 state = "OFFLINE" */
+data class LiveStatus(
+    val state: String,          // PRESENT / DISTRACTED / IDLE / OFFLINE
+    val online: Boolean,
+    val measuring: Boolean,
+    val enabled: Boolean,
+    val presentSec: Double,
+    val distractedSec: Double,
+    val focusSec: Double,
+    val reportedAt: String?,
+) {
+    val inSession: Boolean get() = online && measuring && (state == "PRESENT" || state == "DISTRACTED")
+}
+
+fun parseControl(json: String): ControlState = ControlState(JSONObject(json).getBoolean("enabled"))
+
+fun parseLiveStatus(json: String): LiveStatus {
+    val o = JSONObject(json)
+    return LiveStatus(
+        state = o.optString("state", "OFFLINE"),
+        online = o.optBoolean("online", false),
+        measuring = o.optBoolean("measuring", false),
+        enabled = o.optBoolean("enabled", false),
+        presentSec = o.optDouble("present_sec", 0.0),
+        distractedSec = o.optDouble("distracted_sec", 0.0),
+        focusSec = o.optDouble("focus_sec", 0.0),
+        reportedAt = if (o.isNull("reported_at")) null else o.optString("reported_at"),
+    )
+}
+
+suspend fun FocusApi.liveStatus(): ApiResult<LiveStatus> = get("/api/status/", ::parseLiveStatus)
+
+suspend fun FocusApi.control(): ApiResult<ControlState> = get("/api/control/", ::parseControl)
+
+/** 측정 시작(true) / 종료(false). PC 의 Edge 가 5초 안에 반영한다. */
+suspend fun FocusApi.setMeasuring(enabled: Boolean): ApiResult<ControlState> =
+    putJson("/api/control/", JSONObject().put("enabled", enabled).toString(), ::parseControl)

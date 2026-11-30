@@ -66,6 +66,8 @@ from utils.general import (
 )
 from utils.torch_utils import select_device, smart_inference_mode
 from api_client import ApiClient  # added (E3: 서버 전송 공용 클라이언트)
+from remote_control import RemoteControl  # added (측정 시작/종료 제어 · 실시간 상태 보고)
+from preview import PreviewWindow  # added (미리보기 창 크기 조절 · SHOW_PREVIEW · PREVIEW_WIDTH)
 from changedetection import ChangeDetection  # added
 from presence import PresenceDetection  # added (편의 기능 ①)
 from frame_logger import FrameLogger  # added (V1: LOG_FRAMES=1 이면 프레임 로그 CSV)
@@ -178,18 +180,24 @@ def run(
     client = ApiClient()  # added (E3: 로그인 실패 · 서버 꺼짐이어도 예외 없이 경고만, 측정 계속)
     cd = ChangeDetection(names, client)  # added
     pd = PresenceDetection(client)  # added (편의 기능 ①: 등록 사용자 얼굴 식별 → 재석/자리 비움 + 세션 전송)
+    pd.control = RemoteControl(client, snapshot=pd.status_snapshot)  # added (앱 · 웹 측정 시작/종료 + 5초 상태 보고)
     person_cls = next(i for i, n in (names.items() if isinstance(names, dict) else enumerate(names)) if n == 'person')  # added
-    phone_cls = next((i for i, n in (names.items() if isinstance(names, dict) else enumerate(names))
-                      if n == PresenceDetection.PHONE_CLASS), None)  # added (E2: 휴대폰 딴짓 감지)
-    if phone_cls is None or (classes is not None and phone_cls not in classes):  # added (E2)
-        LOGGER.warning(f"'{PresenceDetection.PHONE_CLASS}' 를 검출하지 않음 (모델 클래스 또는 --classes 확인) → 딴짓 감지 비활성")
+    phone_ids = {i for i, n in (names.items() if isinstance(names, dict) else enumerate(names))
+                 if n in PresenceDetection.PHONE_CLASSES}  # added (E2 · V6: PHONE_CLASSES 중 모델에 있는 것)
+    if classes is not None:
+        phone_ids &= set(classes)
+    if not phone_ids:  # added (E2 · V6)
+        LOGGER.warning(f"폰 클래스 {PresenceDetection.PHONE_CLASSES} 를 검출하지 않음 (모델 클래스 · --classes · PHONE_CLASSES 확인) → 딴짓 감지 비활성")
     fl = FrameLogger()  # added (V1)
+    preview = PreviewWindow()  # added (크기 조절 가능한 미리보기 창, SHOW_PREVIEW=0 이면 창 없음)
     imgsz = check_img_size(imgsz, s=stride)  # check image size
 
     # Dataloader
     bs = 1  # batch_size
     if webcam:
         view_img = check_imshow(warn=True)
+    view_img = view_img and preview.enabled  # added (SHOW_PREVIEW=0 이면 --view-img 여도 창 없음)
+    if webcam:
         dataset = LoadStreams(source, img_size=imgsz, stride=stride, auto=pt, vid_stride=vid_stride)
         bs = len(dataset)
     elif screenshot:
@@ -303,12 +311,8 @@ def run(
                 detected[person_cls] = 0
             cd.add(names, detected, save_dir, im0)  # added
             if view_img:
-                if platform.system() == "Linux" and p not in windows:
-                    windows.append(p)
-                    cv2.namedWindow(str(p), cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO)  # allow window resize (Linux)
-                    cv2.resizeWindow(str(p), im0.shape[1], im0.shape[0])
-                cv2.imshow(str(p), im0)
-                cv2.waitKey(1)  # 1 millisecond
+                # changed: 모든 OS 에서 마우스로 크기 조절 가능한 창 (표시 전용, 분석 프레임 im0 는 그대로)
+                preview.show(str(p), im0)
 
             # Save results (image with detections)
             if save_img:
