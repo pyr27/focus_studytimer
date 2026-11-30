@@ -1,0 +1,134 @@
+{% load study_extras %}<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Focus 대시보드</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    /* docs/mockups/mock.html 팔레트 (인디고 + 그린) */
+    :root{--navy:#5B5BD6;--green:#22C55E;--orange:#FF7A59;--bg:#F7F7FB;--ink:#17171F;--mute:#8A8FA3;--track:#E8ECF3;--ring:#ECECF6}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Noto Sans KR',system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
+    a{color:var(--navy);text-decoration:none}
+    .head{background:#fff;border-bottom:1px solid #EFEFF5;padding:18px 16px}
+    .head-in{max-width:960px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .head h1{font-size:22px;font-weight:900;letter-spacing:-.3px}
+    .head p{font-size:13px;color:var(--mute);margin-top:2px}
+    .head .grow{flex:1;min-width:180px}
+    .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .btn{display:inline-block;border:1.5px solid var(--navy);color:var(--navy);background:#fff;border-radius:10px;padding:6px 12px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
+    .btn.solid{background:var(--navy);color:#fff}
+    .wrap{max-width:960px;margin:0 auto;padding:16px;display:grid;gap:14px;grid-template-columns:1fr}
+    @media (min-width:760px){.wrap{grid-template-columns:1fr 1fr}.span2{grid-column:span 2}}
+    .card{background:#fff;border-radius:18px;padding:18px;box-shadow:0 4px 14px rgba(91,91,214,.08)}
+    .card h3{font-size:13px;color:var(--mute);font-weight:500;margin-bottom:8px}
+    .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+    .big{font-size:40px;font-weight:900;letter-spacing:-1px}
+    .big small{font-size:18px;font-weight:700;color:var(--mute);margin:0 4px 0 1px}
+    .pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px}
+    .pill.g{background:#E3F5EA;color:var(--green)}.pill.o{background:#FDEBD8;color:var(--orange)}
+    .pill.b{background:#EDEDFD;color:var(--navy)}.pill.m{background:var(--track);color:var(--mute)}
+    .ring{width:112px;height:112px;border-radius:50%;display:grid;place-items:center;flex:none;
+          background:conic-gradient(var(--navy) 0 calc(var(--p)*1%),var(--ring) calc(var(--p)*1%) 100%)}
+    .ring b{width:84px;height:84px;border-radius:50%;background:#fff;display:grid;place-items:center;text-align:center;
+            font-size:20px;font-weight:900;color:var(--navy);line-height:1.15}
+    .ring b small{display:block;font-size:11px;color:var(--mute);font-weight:500}
+    .bar{height:10px;background:var(--track);border-radius:6px;overflow:hidden;display:flex;margin:4px 0 14px}
+    .bar .f{background:linear-gradient(90deg,#5B5BD6,#22C55E)}.bar .d{background:var(--orange)}
+    .stat{display:flex;align-items:center;gap:8px;font-size:14px;padding:4px 0}
+    .stat i{width:9px;height:9px;border-radius:2px;display:inline-block}
+    .stat span{flex:1}.stat b{font-weight:700}
+    .note{font-size:12px;color:var(--mute);margin-top:8px}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th{font-size:12px;color:var(--mute);font-weight:500;text-align:left;padding:6px 4px;border-bottom:1px solid var(--track)}
+    td{padding:10px 4px;border-bottom:1px dashed var(--track);vertical-align:middle}
+    tr:last-child td{border-bottom:0}
+    td.num,th.num{text-align:right}td.num b{color:var(--navy);font-weight:900}
+    .muted{color:var(--mute)}
+    .empty{color:var(--mute);font-size:14px;padding:12px 0}
+    form.inline{display:inline}
+    .datepick{display:flex;gap:6px;align-items:center}
+    .datepick input{border:1.5px solid var(--track);border-radius:10px;padding:5px 8px;font-family:inherit;font-size:13px}
+    @media (max-width:420px){.big{font-size:34px}.ring{width:96px;height:96px}.ring b{width:72px;height:72px;font-size:17px}
+      .hide-sm{display:none}}
+  </style>
+</head>
+<body>
+  <header class="head">
+    <div class="head-in">
+      <div class="grow">
+        <h1>{% if is_today %}오늘의 Focus{% else %}Focus 기록{% endif %}</h1>
+        <p>{{ day|date:"n월 j일 l" }} · {{ user.username }} 님</p>
+      </div>
+      <div class="actions">
+        <form class="datepick" method="get" action="">
+          <input type="date" name="date" value="{{ day|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" aria-label="날짜 선택">
+          <button class="btn" type="submit">보기</button>
+        </form>
+        {% if not is_today %}<a class="btn" href="{% url 'dashboard' %}">오늘</a>{% endif %}
+        <a class="btn" href="{% url 'post_list' %}">블로그</a>
+        <form class="inline" method="post" action="{% url 'logout' %}">{% csrf_token %}
+          <button class="btn solid" type="submit">로그아웃</button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <div class="row">
+        <div>
+          <h3>{% if is_today %}오늘{% else %}이날{% endif %} 순공부시간</h3>
+          <div class="big" aria-label="순공부시간 {{ summary.focus_sec|duration }}">{{ summary.focus_sec|hours_part }}<small>h</small>{{ summary.focus_sec|minutes_part }}<small>m</small></div>
+          <div style="margin-top:8px">
+            {% if summary.sessions %}<span class="pill g">● 세션 {{ summary.sessions }}개</span>
+            {% else %}<span class="pill m">아직 기록 없음</span>{% endif %}
+          </div>
+        </div>
+        <div class="ring" style="--p:{% if summary.sessions %}{{ focus_pct }}{% else %}0{% endif %}" role="img" aria-label="집중도 {% if summary.sessions %}{{ focus_pct }}%{% else %}없음{% endif %}">
+          <b>{% if summary.sessions %}{{ focus_pct }}%{% else %}–{% endif %}<small>집중도</small></b>
+        </div>
+      </div>
+      {% if not summary.sessions %}
+      <p class="note">PC 에서 Edge(detect.py)를 실행하고 공부하면, 세션이 끝날 때 여기에 기록돼요.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="row"><h3>재석 시간 구성</h3>
+        <span class="pill b">집중도 {% if summary.sessions %}{{ focus_pct }}%{% else %}–{% endif %}</span></div>
+      <div class="bar" role="img" aria-label="순공 {{ bar_focus }}%, 딴짓 {{ bar_distracted }}%">
+        <div class="f" style="width:{{ bar_focus }}%"></div><div class="d" style="width:{{ bar_distracted }}%"></div>
+      </div>
+      <div class="stat"><i style="background:var(--ink)"></i><span>재석 시간</span><b>{{ summary.present_sec|duration }}</b></div>
+      <div class="stat"><i style="background:var(--orange)"></i><span>딴짓 시간</span><b style="color:var(--orange)">{{ summary.distracted_sec|duration }}</b></div>
+      <div class="stat"><i style="background:var(--navy)"></i><span>순공부시간</span><b style="color:var(--navy)">{{ summary.focus_sec|duration }}</b></div>
+      <p class="note">딴짓 = 휴대폰 사용 감지 기준 · 집중도 = 순공 ÷ 재석</p>
+    </section>
+
+    <section class="card span2">
+      <h3>최근 세션 (최신 {{ sessions|length }}건)</h3>
+      {% if sessions %}
+      <table>
+        <thead><tr><th>날짜</th><th>시간</th><th class="hide-sm">재석</th><th>딴짓</th><th class="num">순공</th></tr></thead>
+        <tbody>
+        {% for s in sessions %}
+          <tr>
+            <td class="muted">{% if s.started_at|date:"Y-m-d" == today|date:"Y-m-d" %}오늘{% else %}{{ s.started_at|date:"n/j" }}{% endif %}</td>
+            <td>{{ s.started_at|date:"H:i" }} – {{ s.ended_at|date:"H:i" }}</td>
+            <td class="hide-sm muted">{{ s.present_sec|minutes }}</td>
+            <td>{% if s.distracted_sec >= 1 %}<span class="pill o">딴짓 {{ s.distracted_sec|minutes }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+            <td class="num"><b>{{ s.focus_sec|minutes }}</b></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">아직 저장된 세션이 없어요.</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

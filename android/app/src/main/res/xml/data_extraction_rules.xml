@@ -1,19 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+   백업 · 기기 이전 규칙 (API 31+). See https://developer.android.com/about/versions/12/backup-restore#xml-changes
+   토큰 저장소(EncryptedSharedPreferences)는 제외: 키가 Keystore 에 있어 다른 기기에서는 열 수 없다.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="sharedpref" path="focus_secure_prefs.xml"/>
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="sharedpref" path="focus_secure_prefs.xml"/>
     </device-transfer>
-    -->
 </data-extraction-rules>
