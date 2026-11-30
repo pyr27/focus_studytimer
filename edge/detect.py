@@ -66,6 +66,7 @@ from utils.general import (
 )
 from utils.torch_utils import select_device, smart_inference_mode
 from api_client import ApiClient  # added (E3: 서버 전송 공용 클라이언트)
+from remote_control import RemoteControl  # added (측정 시작/종료 제어 · 실시간 상태 보고)
 from changedetection import ChangeDetection  # added
 from presence import PresenceDetection  # added (편의 기능 ①)
 from frame_logger import FrameLogger  # added (V1: LOG_FRAMES=1 이면 프레임 로그 CSV)
@@ -178,6 +179,7 @@ def run(
     client = ApiClient()  # added (E3: 로그인 실패 · 서버 꺼짐이어도 예외 없이 경고만, 측정 계속)
     cd = ChangeDetection(names, client)  # added
     pd = PresenceDetection(client)  # added (편의 기능 ①: 등록 사용자 얼굴 식별 → 재석/자리 비움 + 세션 전송)
+    pd.control = RemoteControl(client, snapshot=pd.status_snapshot)  # added (앱 · 웹 측정 시작/종료 + 5초 상태 보고)
     person_cls = next(i for i, n in (names.items() if isinstance(names, dict) else enumerate(names)) if n == 'person')  # added
     phone_cls = next((i for i, n in (names.items() if isinstance(names, dict) else enumerate(names))
                       if n == PresenceDetection.PHONE_CLASS), None)  # added (E2: 휴대폰 딴짓 감지)

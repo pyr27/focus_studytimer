@@ -87,22 +87,24 @@ class ApiClient:
         return self.login()
 
     # ------------------------------------------------------------------ 요청
-    def request(self, method, path, what, **kwargs):
-        """동기 요청. 실패하면 경고만 하고 None. (보통은 send_* 로 백그라운드 전송)"""
+    def request(self, method, path, what, quiet=False, **kwargs):
+        """동기 요청. 실패하면 경고만 하고 None. (보통은 send_* 로 백그라운드 전송)
+        quiet=True 면 실패 경고를 찍지 않는다 (5초 주기 폴링처럼 호출하는 쪽이 따로 알리는 경우)."""
+        say = (lambda m: None) if quiet else warn
         token = self.ensure_token()
         if not token:
-            warn(f'{what} 전송 건너뜀: 서버 미연결 (재전송은 #16)')
+            say(f'{what} 전송 건너뜀: 서버 미연결 (재전송은 #16)')
             return None
         headers = {'Authorization': 'Token ' + token, 'Accept': 'application/json'}
         try:
             res = requests.request(method, self.host + path, headers=headers, timeout=self.timeout, **kwargs)
         except requests.RequestException as e:
-            warn(f'{what} 전송 실패: {type(e).__name__} (재전송은 #16)')
+            say(f'{what} 전송 실패: {type(e).__name__} (재전송은 #16)')
             return None
         if res.status_code == 401:
             self.token = None  # 토큰 무효 → 다음 전송 때 다시 로그인
         if res.status_code >= 400:
-            warn(f'{what} 전송 실패: HTTP {res.status_code} {res.text[:200]}')
+            say(f'{what} 전송 실패: HTTP {res.status_code} {res.text[:200]}')
             return None
         return res
 

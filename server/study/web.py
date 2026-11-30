@@ -2,11 +2,12 @@
 from datetime import date as date_cls
 
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from .models import StudySession
-from .stats import daily_summary
+from .stats import daily_summary, live_status, set_enabled
 
 RECENT_LIMIT = 10
 
@@ -32,4 +33,13 @@ def dashboard(request):
         'bar_distracted': round(summary['distracted_sec'] / present * 100, 1) if present else 0,
         'sessions': sessions,
         'today': today,
+        'live': live_status(request.user),
     })
+
+
+@login_required
+@require_POST
+def control_toggle(request):
+    """대시보드의 측정 시작/종료 버튼 (CSRF 보호 폼). API PUT /api/control/ 과 같은 값을 바꾼다."""
+    set_enabled(request.user, request.POST.get('enabled') == '1')
+    return redirect('dashboard')

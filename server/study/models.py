@@ -27,6 +27,37 @@ class StudySession(models.Model):
         return f'{self.user} {self.started_at:%Y-%m-%d %H:%M} focus {self.focus_sec:.0f}s'
 
 
+class MeasureState(models.Model):
+    """사용자별 측정 제어값(앱 · 웹 → Edge)과 Edge 실시간 상태(Edge → 앱 · 웹). 사용자당 1행.
+
+    얼굴 영상은 Edge(PC) 안에서만 처리하고, 여기에는 상태 문자열과 누적 시간만 저장한다.
+    """
+
+    IDLE, PRESENT, DISTRACTED = 'IDLE', 'PRESENT', 'DISTRACTED'
+    STATE_CHOICES = [(IDLE, '자리 비움'), (PRESENT, '공부 중'), (DISTRACTED, '딴짓')]
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='measure_state')
+    # 제어 (GET/PUT /api/control/) — 기본은 꺼짐: 사용자가 '측정 시작'을 눌러야 Edge 가 얼굴 식별을 시작
+    enabled = models.BooleanField(default=False)
+    enabled_changed_at = models.DateTimeField(null=True, blank=True)
+    # 실시간 상태 (PUT /api/status/, Edge 가 5초마다)
+    state = models.CharField(max_length=12, choices=STATE_CHOICES, default=IDLE)
+    measuring = models.BooleanField(default=False)  # Edge 가 실제로 측정 중인지 (제어값 반영 결과)
+    session_started_at = models.DateTimeField(null=True, blank=True)
+    present_sec = models.FloatField(default=0, validators=[MinValueValidator(0)])
+    distracted_sec = models.FloatField(default=0, validators=[MinValueValidator(0)])
+    focus_sec = models.FloatField(default=0, validators=[MinValueValidator(0)])
+    reported_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f'{self.user} enabled={self.enabled} state={self.state}'
+
+    @classmethod
+    def for_user(cls, user):
+        obj, _ = cls.objects.get_or_create(user=user)
+        return obj
+
+
 class FocusEvent(models.Model):
     """상태 전이 이벤트. 세션 진행 중에 먼저 올라오므로 session_uuid 로 들고 있다가 세션이 생기면 연결한다."""
 

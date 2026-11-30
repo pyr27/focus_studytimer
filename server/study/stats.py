@@ -1,7 +1,40 @@
 """집계 로직 (API /api/stats/daily/ 와 웹 대시보드가 같은 계산을 쓰도록 한 곳에 둔다)."""
-from django.db.models import Count, Sum
+from datetime import timedelta
 
-from .models import StudySession
+from django.db.models import Count, Sum
+from django.utils import timezone
+
+from .models import MeasureState, StudySession
+
+OFFLINE_AFTER = timedelta(seconds=15)  # 이 시간 넘게 Edge 보고가 없으면 offline
+
+
+def live_status(user, now=None):
+    """GET /api/status/ 응답. 보고가 15초 넘게 없으면 state='OFFLINE' (last_state 에 마지막 상태)."""
+    m = MeasureState.for_user(user)
+    now = now or timezone.now()
+    online = m.reported_at is not None and now - m.reported_at <= OFFLINE_AFTER
+    return {
+        'state': m.state if online else 'OFFLINE',
+        'online': online,
+        'last_state': m.state,
+        'measuring': m.measuring and online,
+        'enabled': m.enabled,
+        'reported_at': timezone.localtime(m.reported_at).isoformat() if m.reported_at else None,
+        'session_started_at': timezone.localtime(m.session_started_at).isoformat() if m.session_started_at else None,
+        'present_sec': round(m.present_sec, 1) if online else 0.0,
+        'distracted_sec': round(m.distracted_sec, 1) if online else 0.0,
+        'focus_sec': round(m.focus_sec, 1) if online else 0.0,
+    }
+
+
+def set_enabled(user, enabled):
+    m = MeasureState.for_user(user)
+    if m.enabled != enabled:
+        m.enabled = enabled
+        m.enabled_changed_at = timezone.now()
+        m.save(update_fields=['enabled', 'enabled_changed_at'])
+    return m
 
 
 def daily_summary(user, day):

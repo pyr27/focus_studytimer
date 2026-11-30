@@ -45,12 +45,13 @@ FONT_CANDIDATES = [r'C:\Windows\Fonts\malgun.ttf', '/System/Library/Fonts/AppleS
                    '/usr/share/fonts/truetype/nanum/NanumGothic.ttf']
 
 IDLE, PRESENT, DISTRACTED = 'IDLE', 'PRESENT', 'DISTRACTED'
+PAUSED = 'PAUSED'  # 측정 대기 (앱 · 웹에서 측정 종료): 얼굴 식별 · 상태 판정 안 함. CSV state 에만 기록
 
 # 색 (BGR)
 GREEN, ORANGE, GRAY = (0, 200, 0), (0, 140, 255), (160, 160, 160)
 
 # 한글 폰트가 없을 때 오버레이 영문 치환 (긴 표현 먼저)
-EN = [('딴짓 중', 'DISTRACTED'), ('딴짓', 'distracted'), ('재석', 'PRESENT'), ('대기', 'IDLE'),
+EN = [('측정 대기 중', 'PAUSED'), ('앱에서 측정 시작을 누르면 시작해요', 'press START in the app'), ('딴짓 중', 'DISTRACTED'), ('딴짓', 'distracted'), ('재석', 'PRESENT'), ('대기', 'IDLE'),
       ('순공', 'focus'), ('집중도', 'ratio'), ('미인식', 'unseen'), ('확인 중', 'confirming'),
       ('폰 감지', 'phone'), ('미등록 인원', 'unknown'), ('지난 세션', 'last')]
 
@@ -156,10 +157,15 @@ class FocusTracker:
         return events + [('session_end', summary)]
 
     def finish(self):
-        """프로그램 종료 시 진행 중인 세션을 마지막 인식 시각으로 닫는다 (IDLE 이면 [])."""
+        """프로그램 종료 · 측정 종료 시 진행 중인 세션을 마지막 인식 시각으로 닫는다 (IDLE 이면 [])."""
         if self.state == IDLE:
             return []
         return self._end_session(self.last_seen)
+
+    def reset_detection(self, now):
+        """측정 대기 진입 · 해제 시: 연속 인식 카운트를 지우고 대기 시각을 now 부터 센다."""
+        self.streak = 0
+        self.since = now
 
     def _summary(self, end):
         start = self.started_at
@@ -178,8 +184,48 @@ class FocusTracker:
         return self._summary(now)
 
 
+class MeasureGate:
+    """앱 · 웹 제어값(enabled)에 따라 FocusTracker 를 돌리거나 멈춘다. cv2 비의존 → 단위 테스트 가능.
+
+    enabled=False: 진행 중 세션을 닫아(session_end 이벤트) 전송하게 하고, 이후 프레임은 무시 → 시간 누적 없음
+    enabled=True : 다시 FocusTracker.step (CONFIRM_FRAMES 인식 후 새 세션)
+    """
+
+    def __init__(self, tracker):
+        self.tracker = tracker
+        self.paused = False
+
+    def step(self, now, enabled, owner_raw=False, phone_raw=False):
+        if not enabled:
+            if self.paused:
+                return []
+            self.paused = True
+            events = self.tracker.finish()
+            self.tracker.reset_detection(now)
+            return events
+        if self.paused:
+            self.paused = False
+            self.tracker.reset_detection(now)
+        return self.tracker.step(now, owner_raw, phone_raw)
+
 def focus_ratio(t):
     return t['focus_sec'] / t['present_sec'] if t['present_sec'] > 0 else 0.0
+
+
+def idle_status(measuring):
+    """PUT /api/status/ 본문: 세션 밖."""
+    return {'state': IDLE, 'measuring': measuring, 'session_started_at': None,
+            'present_sec': 0.0, 'distracted_sec': 0.0, 'focus_sec': 0.0}
+
+
+def tracker_status(tracker, now):
+    """PUT /api/status/ 본문: 측정 중 (진행 중 세션이 있으면 누적 시간 포함)."""
+    t = tracker.totals(now)
+    if t is None:
+        return idle_status(measuring=True)
+    return {'state': tracker.state, 'measuring': True, 'session_started_at': iso(t['started_at']),
+            'present_sec': round(t['present_sec'], 1), 'distracted_sec': round(t['distracted_sec'], 1),
+            'focus_sec': round(t['focus_sec'], 1)}
 
 
 class SessionReporter:
@@ -223,11 +269,14 @@ class PresenceDetection:
     PHONE_GAP_SEC = env_float('PHONE_GAP_SEC', 1)          # 이 시간 이하 미검출은 '연속'으로 본다 (YOLO 깜빡임)
     PHONE_CLASS = 'cell phone'
 
-    def __init__(self, client):
-        """client: api_client.ApiClient (서버가 없어도 생성은 성공한다)."""
+    def __init__(self, client, control=None):
+        """client: api_client.ApiClient (서버가 없어도 생성은 성공한다).
+        control: remote_control.RemoteControl (None 이면 항상 측정). 나중에 pd.control = ... 로 넣어도 된다."""
         self.enabled = False
+        self.control = control
         self.others = 0               # 이번 프레임에서 등록 사용자가 아닌 사람 수 (침입자 판정에 사용)
         self.last = {'ts': time.time(), 'owner_seen': False, 'phone_seen': False, 'person_count': 0, 'state': IDLE}
+        self._status = idle_status(measuring=False)  # PUT /api/status/ 본문 (프레임마다 통째로 교체 → 스레드 안전)
         model = FACES_DIR / f'{self.username}.yml'
         if not hasattr(cv2, 'face'):
             print('[Presence] disabled: cv2.face 없음 (pip install opencv-contrib-python)')
@@ -243,6 +292,7 @@ class PresenceDetection:
         self.upload_posts = upload_posts_enabled()  # 사진 게시글: 기본 꺼짐 (UPLOAD_POSTS=1)
         self.font = self._load_font()
         self.tracker = FocusTracker(self.ABSENT_SEC, self.CONFIRM_FRAMES, self.PHONE_SEC, self.PHONE_GAP_SEC)
+        self.gate = MeasureGate(self.tracker)
         self.enabled = True
         atexit.register(self.close)  # ApiClient.close 보다 나중에 등록 → 먼저 실행 (세션 전송 후 flush)
         print(f'[Presence] enabled for {self.username} ({model}) '
@@ -305,11 +355,29 @@ class PresenceDetection:
                      'person_count': classes.count('person'), 'state': IDLE}
         if not self.enabled:
             return
+        if not self.measuring():
+            # 측정 대기: 얼굴 식별 · 상태 판정을 하지 않는다. 진행 중 세션은 닫아서 전송 (첫 프레임에서 1회)
+            for kind, info in self.gate.step(now, enabled=False):
+                self.on_event(kind, info, frame, save_dir)
+            self.last.update(state=PAUSED)
+            self._status = idle_status(measuring=False)
+            self.draw(frame, [(f'측정 대기 중 {fmt(now - self.tracker.since)}', GRAY),
+                              ('앱에서 측정 시작을 누르면 시작해요', GRAY)])
+            return
         owner_raw = self.is_owner(frame, det, names)
-        for kind, info in self.tracker.step(now, owner_raw, phone_raw):
+        for kind, info in self.gate.step(now, True, owner_raw, phone_raw):
             self.on_event(kind, info, frame, save_dir)
         self.last.update(owner_seen=owner_raw, state=self.tracker.state)
+        self._status = tracker_status(self.tracker, now)
         self.draw(frame, self.overlay(now))
+
+    def measuring(self):
+        """앱 · 웹 제어값. control 이 없으면(REMOTE_CONTROL 미사용) 항상 측정."""
+        return True if self.control is None else self.control.enabled
+
+    def status_snapshot(self):
+        """RemoteControl 스레드가 5초마다 PUT /api/status/ 로 보내는 값 (시간 · 상태만, 영상 없음)."""
+        return dict(self._status)
 
     def on_event(self, kind, info, frame, save_dir):
         self.reporter.handle(kind, info)  # E3: 세션 · 이벤트 API 전송 (백그라운드)

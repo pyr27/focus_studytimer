@@ -54,9 +54,16 @@ import com.example.mw_project.data.ApiError
 import com.example.mw_project.data.ApiResult
 import com.example.mw_project.data.DailyStats
 import com.example.mw_project.data.FocusApi
+import com.example.mw_project.data.LiveStatus
 import com.example.mw_project.data.StudySession
+import com.example.mw_project.data.control
 import com.example.mw_project.data.dailyStats
+import com.example.mw_project.data.liveStatus
 import com.example.mw_project.data.recentSessions
+import com.example.mw_project.data.setMeasuring
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import kotlinx.coroutines.delay
 import com.example.mw_project.ui.theme.FocusBg
 import com.example.mw_project.ui.theme.FocusGreen
 import com.example.mw_project.ui.theme.FocusGreenSoft
@@ -85,6 +92,12 @@ class HomeState {
     var loading by mutableStateOf(false)
     var error by mutableStateOf<ApiError?>(null)
 
+    /** 실시간 상태 (GET /api/status/, 5초마다) · 측정 제어값 (GET/PUT /api/control/) */
+    var live by mutableStateOf<LiveStatus?>(null)
+    var measuring by mutableStateOf<Boolean?>(null)
+    var controlBusy by mutableStateOf(false)
+    var controlError by mutableStateOf<String?>(null)
+
     suspend fun load(api: FocusApi) {
         if (loading) return
         loading = true
@@ -92,6 +105,7 @@ class HomeState {
         kotlinx.coroutines.coroutineScope {
             val stats = async { api.dailyStats() }
             val sessions = async { api.recentSessions() }
+            val control = async { api.control() }
             val s = stats.await()
             val l = sessions.await()
             when {
@@ -99,8 +113,33 @@ class HomeState {
                 s is ApiResult.Failure -> error = s.error
                 l is ApiResult.Failure -> error = l.error
             }
+            (control.await() as? ApiResult.Success)?.let { if (!controlBusy) measuring = it.data.enabled }
         }
+        refreshLive(api)
         loading = false
+    }
+
+    /** 실시간 상태만 갱신. 진행 중이던 세션이 끝났으면 true (→ 통계 다시 불러오기). */
+    suspend fun refreshLive(api: FocusApi): Boolean {
+        val r = api.liveStatus() as? ApiResult.Success ?: return false
+        val wasInSession = live?.inSession == true
+        live = r.data
+        if (!controlBusy && measuring == null) measuring = r.data.enabled
+        return wasInSession && !r.data.inSession
+    }
+
+    /** 측정 시작/종료. 실패하면 원래 값으로 되돌리고 안내. */
+    suspend fun toggle(api: FocusApi, enabled: Boolean) {
+        if (controlBusy) return
+        val before = measuring
+        measuring = enabled
+        controlBusy = true
+        controlError = null
+        when (val r = api.setMeasuring(enabled)) {
+            is ApiResult.Success -> measuring = r.data.enabled
+            is ApiResult.Failure -> { measuring = before; controlError = r.error.message }
+        }
+        controlBusy = false
     }
 }
 
@@ -109,7 +148,15 @@ class HomeState {
 fun HomeScreen(api: FocusApi, state: HomeState, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { if (state.data == null) state.load(api) }
+    // 홈이 보이는 동안 5초마다 실시간 상태 확인. 세션이 끝나면(측정 종료 등) 통계 갱신
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5_000)
+            if (state.refreshLive(api)) state.load(api)
+        }
+    }
     val refresh: () -> Unit = { scope.launch { state.load(api) } }
+    val toggle: (Boolean) -> Unit = { on -> scope.launch { state.toggle(api, on) } }
     val data = state.data
 
     PullToRefreshBox(
@@ -128,7 +175,8 @@ fun HomeScreen(api: FocusApi, state: HomeState, modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxSize(),
             ) {
                 state.error?.let { err -> item { ErrorCard(err.message, onRetry = refresh) } }
-                item { FocusTimeCard(data.stats) }
+                item { FocusTimeCard(data.stats, state.live) }
+                item { MeasureCard(state.measuring, state.live, state.controlBusy, state.controlError, toggle) }
                 item { BreakdownCard(data.stats) }
                 item { SessionsCard(data.sessions, today = data.stats.date) }
             }
@@ -158,9 +206,65 @@ private fun Pill(text: String, fg: Color, bg: Color) = Text(
     modifier = Modifier.background(bg, RoundedCornerShape(999.dp)).padding(horizontal = 9.dp, vertical = 3.dp),
 )
 
-/** 카드 1: 오늘 순공부시간 (큰 숫자) + 집중도 링 */
 @Composable
-private fun FocusTimeCard(s: DailyStats) {
+private fun LivePill(live: LiveStatus?) {
+    val (text, kind) = Format.live(live)
+    val (fg, bg) = when (kind) {
+        Format.LiveKind.STUDY -> FocusGreen to FocusGreenSoft
+        Format.LiveKind.DISTRACTED -> FocusOrange to FocusOrangeSoft
+        Format.LiveKind.AWAY -> FocusRed to FocusRedSoft
+        Format.LiveKind.WAITING -> FocusIndigo to FocusIndigoSoft
+        Format.LiveKind.OFFLINE -> FocusMute to FocusTrack
+    }
+    Box(Modifier.semantics { contentDescription = "실시간 상태: $text" }) { Pill(text, fg, bg) }
+}
+
+/** 카드: 측정 ON/OFF (목업 '측정' 카드 + 초록 토글). PUT /api/control/ → PC 의 Edge 가 5초 안에 반영 */
+@Composable
+private fun MeasureCard(
+    measuring: Boolean?,
+    live: LiveStatus?,
+    busy: Boolean,
+    error: String?,
+    onToggle: (Boolean) -> Unit,
+) {
+    val on = measuring == true
+    FocusCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                CardLabel("측정")
+                Spacer(Modifier.height(2.dp))
+                Text("카메라 측정 ${if (on) "ON" else "OFF"}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = FocusInk)
+                Text(
+                    when {
+                        on && live?.online == false -> "PC 에서 Edge(detect.py)를 실행해 주세요"
+                        on -> "끄면 진행 중인 세션을 닫아 저장해요"
+                        else -> "켜면 PC 의 Edge 가 얼굴 식별을 시작해요"
+                    },
+                    fontSize = 12.sp, color = FocusMute,
+                )
+            }
+            Switch(
+                checked = on,
+                onCheckedChange = onToggle,
+                enabled = measuring != null && !busy,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = FocusGreen, checkedThumbColor = Color.White,
+                    checkedBorderColor = FocusGreen,
+                ),
+                modifier = Modifier.semantics { contentDescription = if (on) "측정 종료" else "측정 시작" },
+            )
+        }
+        error?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(it, color = FocusRed, fontSize = 12.sp)
+        }
+    }
+}
+
+/** 카드 1: 오늘 순공부시간 (큰 숫자) + 실시간 상태 + 집중도 링 */
+@Composable
+private fun FocusTimeCard(s: DailyStats, live: LiveStatus?) {
     val (h, m) = Format.hoursMinutes(s.focusSec)
     FocusCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -176,15 +280,16 @@ private fun FocusTimeCard(s: DailyStats) {
                     modifier = Modifier.semantics { contentDescription = "오늘 순공부시간 ${h}시간 ${m}분" },
                 )
                 Spacer(Modifier.height(8.dp))
-                if (s.isEmpty) Pill("아직 기록 없음", FocusMute, FocusTrack)
-                else Pill("● 세션 ${s.sessions}개", FocusGreen, FocusGreenSoft)
+                LivePill(live)
+                Spacer(Modifier.height(4.dp))
+                Text(if (s.isEmpty) "오늘 기록 없음" else "오늘 세션 ${s.sessions}개", fontSize = 11.sp, color = FocusMute)
             }
             FocusRing(s.focusRate, empty = s.isEmpty)
         }
-        if (s.isEmpty) {
+        if (s.isEmpty && live?.inSession != true) {
             Spacer(Modifier.height(10.dp))
             Text(
-                "PC 에서 Edge(detect.py)를 실행하고 공부하면, 세션이 끝날 때 여기에 기록돼요.",
+                "아래에서 측정을 켜고 PC 에서 Edge(detect.py)를 실행하면, 세션이 끝날 때 여기에 기록돼요.",
                 fontSize = 12.sp, color = FocusMute,
             )
         }

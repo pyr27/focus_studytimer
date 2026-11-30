@@ -11,6 +11,8 @@ Base: `https://pyr.pythonanywhere.com` · 인증: `Authorization: Token <token>`
 | POST | `/api/events/` | 상태 전이 이벤트 `{type, at, session_uuid?}` ✅ | owner |
 | GET | `/api/events/?date=YYYY-MM-DD` · `/api/events/{id}/` | 내 이벤트 목록 / 1건 ✅ | owner |
 | GET | `/api/stats/daily/?date=` | 하루 집계 `{present_sec, distracted_sec, focus_sec, sessions, focus_rate}` ✅ | owner |
+| GET/PUT | `/api/control/` | 측정 시작/종료 `{enabled}` ✅ | owner |
+| GET/PUT | `/api/status/` | Edge 실시간 상태 보고(PUT, 5초) · 조회(GET, 15초 무보고 → OFFLINE) ✅ | owner |
 | GET | `/api/stats/weekly/?week=` | 요일별 집계 + 시간대 히스토그램 | owner |
 | GET | `/api/stats/monthly/?month=` | 날짜별 focus_sec (달력 히트맵용) + 뱃지 | owner |
 | GET/PUT | `/api/goals/` | 일/주/월 목표 | owner |
@@ -21,7 +23,7 @@ Base: `https://pyr.pythonanywhere.com` · 인증: `Authorization: Token <token>`
 | GET | `/api/ranking/?period=day\|week&scope=friends\|all` | 순공시간 랭킹 + `studying_now` 플래그 (cache 60s, 30/min) | 로그인 |
 | GET | `/api/me/` | 프로필, 현재 상태(PRESENT/...) | owner |
 
-✅ = 구현됨 (S1). 나머지는 초안.
+✅ = 구현됨. 나머지는 초안.
 
 ## 세션 · 이벤트 · 하루 집계 (S1)
 
@@ -90,6 +92,50 @@ Content-Type: application/json
 TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api-token-auth/ -d username=admin -d password=password | python -c "import sys,json;print(json.load(sys.stdin)['token'])")
 curl -s -H "Authorization: Token $TOKEN" http://127.0.0.1:8000/api/stats/daily/
 ```
+
+## 측정 제어 · 실시간 상태
+
+공통: Token(또는 웹 대시보드의 세션 로그인) 필수 → 없으면 **401**. 사용자당 1개 값이며 본인 것만 읽고 쓴다 (다른 사용자의 값은 URL 로도 접근 불가).
+서버에는 상태 문자열과 누적 시간만 저장한다 (얼굴 영상 · 사진 없음).
+
+### `GET /api/control/` · `PUT /api/control/` — 측정 시작/종료
+앱 · 웹이 PUT, Edge 가 5초마다 GET. 기본값 `false` (측정 대기).
+```http
+PUT /api/control/
+Authorization: Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b
+Content-Type: application/json
+
+{"enabled": true}
+```
+```json
+200 OK
+{"enabled": true, "enabled_changed_at": "2026-12-01T09:00:00.120000+09:00"}
+```
+`enabled` 가 없거나 불리언이 아니면 400.
+
+### `PUT /api/status/` — Edge 상태 보고 (5초마다)
+```json
+{"state": "PRESENT", "measuring": true, "session_started_at": "2026-12-01T09:00:05.200+09:00",
+ "present_sec": 2530.4, "distracted_sec": 120.0, "focus_sec": 2410.4}
+```
+- `state`: `IDLE` / `PRESENT` / `DISTRACTED` (그 외 400), `distracted_sec ≤ present_sec`
+- `measuring`: Edge 가 실제로 측정 중인지 (측정 대기면 false). `state=IDLE` 이거나 `measuring=false` 면 누적값은 0 으로 저장
+- 응답은 아래 GET 과 같다
+
+### `GET /api/status/` — 실시간 상태 (앱 · 웹이 5초마다)
+```json
+200 OK
+{"state": "PRESENT", "online": true, "last_state": "PRESENT", "measuring": true, "enabled": true,
+ "reported_at": "2026-12-01T09:42:15.003+09:00", "session_started_at": "2026-12-01T09:00:05.200+09:00",
+ "present_sec": 2530.4, "distracted_sec": 120.0, "focus_sec": 2410.4}
+```
+마지막 보고가 **15초** 넘게 없으면(또는 보고한 적이 없으면):
+```json
+{"state": "OFFLINE", "online": false, "last_state": "PRESENT", "measuring": false, "enabled": true,
+ "reported_at": "2026-12-01T09:40:01.000+09:00", "session_started_at": null,
+ "present_sec": 0.0, "distracted_sec": 0.0, "focus_sec": 0.0}
+```
+앱 표시: `OFFLINE` → Edge 꺼짐 · `measuring=false` → 측정 대기 · `PRESENT` → 공부 중 · `DISTRACTED` → 딴짓 · `IDLE` → 자리 비움
 
 ## 응답 예시 (목표) — `/api/stats/daily/` + 목표 (S3 이후)
 ```json

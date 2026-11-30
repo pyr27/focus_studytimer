@@ -62,3 +62,34 @@ class HomeDataTest {
         assertEquals("11/8", Format.dayLabel("2026-11-08T09:00:00+09:00", "2026-11-30"))
     }
 }
+
+class LiveStatusTest {
+    private fun status(state: String, online: Boolean = true, measuring: Boolean = true, present: Double = 2530.0) =
+        com.example.mw_project.data.LiveStatus(state, online, measuring, true, present, 0.0, present, null)
+
+    @Test
+    fun parseStatusAndControl() {
+        val json = """{"state": "OFFLINE", "online": false, "last_state": "PRESENT", "measuring": false,
+            "enabled": true, "reported_at": null, "session_started_at": null,
+            "present_sec": 0.0, "distracted_sec": 0.0, "focus_sec": 0.0}"""
+        val s = com.example.mw_project.data.parseLiveStatus(json)
+        org.junit.Assert.assertEquals("OFFLINE", s.state)
+        org.junit.Assert.assertFalse(s.online)
+        org.junit.Assert.assertTrue(s.enabled)
+        org.junit.Assert.assertNull(s.reportedAt)
+        org.junit.Assert.assertFalse(s.inSession)
+        org.junit.Assert.assertTrue(com.example.mw_project.data.parseControl("""{"enabled": true, "enabled_changed_at": null}""").enabled)
+    }
+
+    @Test
+    fun liveLabel() {
+        org.junit.Assert.assertEquals("Edge 꺼짐", Format.live(null).first)
+        org.junit.Assert.assertEquals(Format.LiveKind.OFFLINE, Format.live(status("OFFLINE", online = false)).second)
+        org.junit.Assert.assertEquals("측정 대기", Format.live(status("IDLE", measuring = false)).first)
+        org.junit.Assert.assertEquals("● 공부 중 · 00:42:10", Format.live(status("PRESENT")).first)
+        org.junit.Assert.assertEquals(Format.LiveKind.DISTRACTED, Format.live(status("DISTRACTED")).second)
+        org.junit.Assert.assertEquals("자리 비움", Format.live(status("IDLE")).first)
+        org.junit.Assert.assertTrue(status("PRESENT").inSession)
+        org.junit.Assert.assertEquals("01:10:10", Format.hms(4210.9))
+    }
+}

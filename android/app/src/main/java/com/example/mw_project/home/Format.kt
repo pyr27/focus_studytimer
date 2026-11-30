@@ -48,6 +48,23 @@ object Format {
         date
     }
 
+    /** 4210초 → "01:10:10" */
+    fun hms(sec: Double): String {
+        val s = sec.toLong().coerceAtLeast(0)
+        return "%02d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60)
+    }
+
+    enum class LiveKind { STUDY, DISTRACTED, AWAY, WAITING, OFFLINE }
+
+    /** 실시간 상태 표시 (목업 "● 재석 중 · 00:42:10"). Edge 꺼짐 / 측정 대기 / 공부 중 / 딴짓 / 자리 비움 */
+    fun live(s: com.example.mw_project.data.LiveStatus?): Pair<String, LiveKind> = when {
+        s == null || !s.online -> "Edge 꺼짐" to LiveKind.OFFLINE
+        !s.measuring -> "측정 대기" to LiveKind.WAITING
+        s.state == "PRESENT" -> "● 공부 중 · ${hms(s.presentSec)}" to LiveKind.STUDY
+        s.state == "DISTRACTED" -> "● 딴짓 중 · ${hms(s.presentSec)}" to LiveKind.DISTRACTED
+        else -> "자리 비움" to LiveKind.AWAY
+    }
+
     /** 세션 날짜 라벨: 오늘이면 "오늘", 아니면 "11/28" */
     fun dayLabel(iso: String, today: String): String {
         val d = dateOf(iso)

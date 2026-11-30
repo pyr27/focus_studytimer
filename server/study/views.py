@@ -10,8 +10,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import FocusEvent, StudySession
-from .serializers import FocusEventSerializer, StudySessionSerializer
-from .stats import daily_summary
+from .models import MeasureState
+from .serializers import ControlSerializer, FocusEventSerializer, StatusReportSerializer, StudySessionSerializer
+from .stats import daily_summary, live_status, set_enabled
 
 # Token 이 첫 번째여야 비인증 응답이 403 이 아닌 401 (WWW-Authenticate: Token)
 AUTH = [TokenAuthentication, SessionAuthentication]
@@ -93,3 +94,33 @@ class FocusEventViewSet(OwnedViewSet):
 def daily_stats(request):
     """하루(서버 시간대, 세션 시작 시각 기준) 합계와 집중도 = focus_sec / present_sec."""
     return Response(daily_summary(request.user, parse_date(request)))
+
+
+@api_view(['GET', 'PUT'])
+@authentication_classes(AUTH)
+@permission_classes([IsAuthenticated])
+def control(request):
+    """측정 제어값 {enabled}. 앱 · 웹이 PUT(측정 시작/종료), Edge 가 5초마다 GET. 본인 값만."""
+    if request.method == 'PUT':
+        ser = ControlSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        m = set_enabled(request.user, ser.validated_data['enabled'])
+    else:
+        m = MeasureState.for_user(request.user)
+    return Response(ControlSerializer(m).data)
+
+
+@api_view(['GET', 'PUT'])
+@authentication_classes(AUTH)
+@permission_classes([IsAuthenticated])
+def status_view(request):
+    """PUT: Edge 의 5초 보고 (상태 · 진행 중 세션 누적). GET: 앱 · 웹이 보는 실시간 상태 (15초 무보고 → OFFLINE)."""
+    if request.method == 'PUT':
+        m = MeasureState.for_user(request.user)
+        ser = StatusReportSerializer(m, data=request.data)
+        ser.is_valid(raise_exception=True)
+        if ser.validated_data['state'] == MeasureState.IDLE or not ser.validated_data.get('measuring', True):
+            # 세션 밖이면 누적값은 의미 없음
+            ser.validated_data.update(session_started_at=None, present_sec=0, distracted_sec=0, focus_sec=0)
+        ser.save(reported_at=timezone.now())
+    return Response(live_status(request.user))
