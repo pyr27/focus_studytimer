@@ -34,7 +34,7 @@ Base: `https://pyr.pythonanywhere.com` · 인증: `Authorization: Token <token>`
 Edge 가 세션 종료 시 1회 전송. `focus_sec` 는 서버가 `present_sec - distracted_sec` 로 계산한다 (본문 값 무시).
 ```http
 POST /api/sessions/
-Authorization: Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b
+Authorization: Token <token>
 Content-Type: application/json
 
 {"client_uuid": "6f1c2a7e-3b7d-4c55-9a1e-2f0d8b3c4e11",
@@ -66,7 +66,7 @@ Content-Type: application/json
 `session_uuid` (선택) = 진행 중인 세션의 `client_uuid`. 세션이 이미 있으면 바로, 없으면 세션 저장 시 연결된다.
 ```http
 POST /api/events/
-Authorization: Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b
+Authorization: Token <token>
 Content-Type: application/json
 
 {"type": "distracted_start", "at": "2026-11-28T09:20:05+09:00",
@@ -122,7 +122,7 @@ curl -s -H "Authorization: Token $TOKEN" http://127.0.0.1:8000/api/stats/daily/
 앱 · 웹이 PUT, Edge 가 5초마다 GET. 기본값 `false` (측정 대기).
 ```http
 PUT /api/control/
-Authorization: Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b
+Authorization: Token <token>
 Content-Type: application/json
 
 {"enabled": true}
@@ -172,7 +172,7 @@ Content-Type: application/json
 JSON 또는 multipart (사진 포함). multipart 에서 `tags` 는 JSON 문자열.
 ```http
 POST /api/notes/
-Authorization: Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b
+Authorization: Token <token>
 Content-Type: multipart/form-data; boundary=…
 
 date=2026-12-05
