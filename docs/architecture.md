@@ -43,4 +43,4 @@ Friendship(from_user, to_user, status[pending|accepted], created_at)
 - 보안: 모든 쓰기 API Token 필수, 소유자 외 404, 이미지 업로드 크기/형식 검증
 - 성능: 집계·랭킹 LocMemCache 60s, 세션 생성 시 캐시 무효화, 랭킹 30req/min 스로틀
 - 오프라인: Edge 큐 (서버 불통 시 저장 → 지수 백오프 재전송)
-- 프라이버시: 영상 미전송, 썸네일만(320×240), OFF 모드
+- 프라이버시: 얼굴 사진·영상은 서버로 전송하지 않음 (세션·이벤트 수치만 전송, 사진 게시글은 기본 꺼짐 · `UPLOAD_POSTS=1` 일 때만 320×240 썸네일), OFF 모드

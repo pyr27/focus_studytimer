@@ -30,7 +30,7 @@ from datetime import datetime
 import cv2
 import numpy as np
 
-from api_client import iso
+from api_client import iso, upload_posts_enabled
 
 EDGE_DIR = pathlib.Path(__file__).resolve().parent
 FACES_DIR = EDGE_DIR / 'faces'  # enroll_face.py 가 저장하는 곳 — 실행 위치(cwd)와 무관
@@ -240,6 +240,7 @@ class PresenceDetection:
         self.detector = cv2.CascadeClassifier(CASCADE)
         self.client = client
         self.reporter = SessionReporter(client)
+        self.upload_posts = upload_posts_enabled()  # 사진 게시글: 기본 꺼짐 (UPLOAD_POSTS=1)
         self.font = self._load_font()
         self.tracker = FocusTracker(self.ABSENT_SEC, self.CONFIRM_FRAMES, self.PHONE_SEC, self.PHONE_GAP_SEC)
         self.enabled = True
@@ -372,11 +373,14 @@ class PresenceDetection:
         frame[:] = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
 
     def post(self, title, text, frame, save_dir):
-        """상태 변화 이벤트를 블로그 게시글로 등록 (changedetection.send 와 동일한 API)."""
+        """상태 변화 이벤트를 블로그 게시글로 등록 (changedetection.send 와 동일한 API).
+        기본 꺼짐: UPLOAD_POSTS=1 일 때만 캡처 저장 + 업로드 (꺼져 있으면 사진을 디스크에도 남기지 않음)."""
+        print(f'[Presence] {title}: {text}')
+        if not self.upload_posts:
+            return
         today = datetime.now()
         save_path = pathlib.Path(os.getcwd()) / save_dir / 'presence' / str(today.year) / str(today.month) / str(today.day)
         save_path.mkdir(parents=True, exist_ok=True)
         full_path = save_path / f'{today.hour}-{today.minute}-{today.second}-{today.microsecond}.jpg'
         cv2.imwrite(str(full_path), cv2.resize(frame, (320, 240), interpolation=cv2.INTER_AREA))
-        print(f'[Presence] {title}: {text}')
         self.client.send_post(title, text, full_path)  # 백그라운드 전송, 실패 시 경고만

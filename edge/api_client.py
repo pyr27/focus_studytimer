@@ -6,6 +6,7 @@
 - 실패한 전송은 경고 후 버린다 (재전송 · 오프라인 큐는 #16 E4).
 
 환경변수: BLOG_HOST(http://127.0.0.1:8000) · BLOG_USER(admin) · BLOG_PASS(password) · API_TIMEOUT(5) · RETRY_LOGIN_SEC(30)
+          UPLOAD_POSTS(0) — 1 일 때만 캡처 사진을 게시글로 올림 (기본은 사진 미전송)
 """
 import atexit
 import os
@@ -24,6 +25,12 @@ def iso(ts):
 
 def warn(msg):
     print(f'[API] 경고: {msg}')
+
+
+def upload_posts_enabled():
+    """사진 게시글(/api_root/Post/) 업로드 여부. 공통평가 02 기능이라 기본 꺼짐, UPLOAD_POSTS=1 일 때만 켬.
+    세션 · 이벤트 전송(/api/sessions/, /api/events/)과는 무관하다."""
+    return os.environ.get('UPLOAD_POSTS', '0') == '1'
 
 
 class ApiClient:
