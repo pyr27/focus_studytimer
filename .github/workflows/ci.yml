@@ -44,9 +44,9 @@ jobs:
         working-directory: edge
         run: |
           pip install ruff
-          ruff check api_client.py remote_control.py presence.py changedetection.py enroll_face.py frame_logger.py gt_logger.py evaluate.py --select E9,F63,F7,F82
-          python -m py_compile api_client.py remote_control.py presence.py changedetection.py enroll_face.py frame_logger.py gt_logger.py evaluate.py detect.py
-          python -m unittest tests/test_focus_tracker.py tests/test_frame_logger.py tests/test_gt_logger.py tests/test_evaluate.py tests/test_api_client.py tests/test_upload_posts.py tests/test_remote_control.py -v
+          ruff check api_client.py remote_control.py preview.py presence.py changedetection.py enroll_face.py frame_logger.py gt_logger.py evaluate.py --select E9,F63,F7,F82
+          python -m py_compile api_client.py remote_control.py preview.py presence.py changedetection.py enroll_face.py frame_logger.py gt_logger.py evaluate.py detect.py
+          python -m unittest tests/test_focus_tracker.py tests/test_frame_logger.py tests/test_gt_logger.py tests/test_evaluate.py tests/test_api_client.py tests/test_upload_posts.py tests/test_remote_control.py tests/test_preview.py -v
 
   android:
     name: android · assembleDebug
