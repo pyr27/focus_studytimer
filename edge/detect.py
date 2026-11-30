@@ -182,10 +182,12 @@ def run(
     pd = PresenceDetection(client)  # added (편의 기능 ①: 등록 사용자 얼굴 식별 → 재석/자리 비움 + 세션 전송)
     pd.control = RemoteControl(client, snapshot=pd.status_snapshot)  # added (앱 · 웹 측정 시작/종료 + 5초 상태 보고)
     person_cls = next(i for i, n in (names.items() if isinstance(names, dict) else enumerate(names)) if n == 'person')  # added
-    phone_cls = next((i for i, n in (names.items() if isinstance(names, dict) else enumerate(names))
-                      if n == PresenceDetection.PHONE_CLASS), None)  # added (E2: 휴대폰 딴짓 감지)
-    if phone_cls is None or (classes is not None and phone_cls not in classes):  # added (E2)
-        LOGGER.warning(f"'{PresenceDetection.PHONE_CLASS}' 를 검출하지 않음 (모델 클래스 또는 --classes 확인) → 딴짓 감지 비활성")
+    phone_ids = {i for i, n in (names.items() if isinstance(names, dict) else enumerate(names))
+                 if n in PresenceDetection.PHONE_CLASSES}  # added (E2 · V6: PHONE_CLASSES 중 모델에 있는 것)
+    if classes is not None:
+        phone_ids &= set(classes)
+    if not phone_ids:  # added (E2 · V6)
+        LOGGER.warning(f"폰 클래스 {PresenceDetection.PHONE_CLASSES} 를 검출하지 않음 (모델 클래스 · --classes · PHONE_CLASSES 확인) → 딴짓 감지 비활성")
     fl = FrameLogger()  # added (V1)
     preview = PreviewWindow()  # added (크기 조절 가능한 미리보기 창, SHOW_PREVIEW=0 이면 창 없음)
     imgsz = check_img_size(imgsz, s=stride)  # check image size

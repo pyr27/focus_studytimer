@@ -70,6 +70,8 @@ class FocusTrackerSessionTest(unittest.TestCase):
 
 
 class FocusTrackerPhoneTest(unittest.TestCase):
+    """시작 기준 10초로 둔 경우 (해제는 기본 3초). 소급 계산 규칙 확인."""
+
     def setUp(self):
         self.t = FocusTracker(absent_sec=30, confirm_frames=3, phone_sec=10, phone_gap_sec=1)
         run(self.t, 0, 10, True)  # 세션 시작 (0.2s)
@@ -89,7 +91,7 @@ class FocusTrackerPhoneTest(unittest.TestCase):
 
     def test_return_after_phone_sec_without_phone_and_focus_excludes_distracted(self):
         run(self.t, 10, 30, True, phone=True)      # 10.0 ~ 29.9 폰
-        ev = run(self.t, 30, 50, True)             # 폰 내려놓음 → 39.9 이후 복귀
+        ev = run(self.t, 30, 50, True)             # 폰 내려놓음 → 29.9 + 해제 3초 후 복귀
         ends = [info for kind, info in ev if kind == 'distracted_end']
         self.assertEqual(len(ends), 1)
         self.assertAlmostEqual(ends[0]['sec'], 19.9, places=6)
@@ -121,6 +123,43 @@ class FocusTrackerPhoneTest(unittest.TestCase):
         self.assertAlmostEqual(s['present_sec'], 24.9 - 0.2, places=6)
         self.assertAlmostEqual(s['distracted_sec'], 14.9, places=6)
         self.assertAlmostEqual(s['focus_sec'], 24.9 - 0.2 - 14.9, places=6)
+
+
+class PhoneV6DefaultsTest(unittest.TestCase):
+    """V6 기본값: 시작 PHONE_SEC=5, 해제 PHONE_END_SEC=3 (이전엔 둘 다 10초)."""
+
+    def setUp(self):
+        self.t = FocusTracker(absent_sec=30, confirm_frames=3)
+        run(self.t, 0, 10, True)
+
+    def test_defaults(self):
+        self.assertEqual((self.t.phone_sec, self.t.phone_end_sec, self.t.phone_gap_sec), (5.0, 3.0, 1.0))
+
+    def test_starts_after_5s(self):
+        run(self.t, 10, 14.5, True, phone=True)
+        self.assertEqual(self.t.state, PRESENT)            # 4.5초는 아직
+        ev = run(self.t, 14.5, 16, True, phone=True)
+        self.assertEqual(self.t.state, DISTRACTED)
+        self.assertAlmostEqual([i for k, i in ev if k == 'distracted_start'][0]['at'], 10.0)
+
+    def test_releases_3s_after_phone_put_down(self):
+        run(self.t, 10, 20, True, phone=True)              # 마지막 검출 19.9
+        run(self.t, 20, 22.8, True)
+        self.assertEqual(self.t.state, DISTRACTED)          # 2.9초 후엔 아직 딴짓
+        ev = run(self.t, 22.8, 23.5, True)
+        self.assertEqual(self.t.state, PRESENT)             # 3초 지나 해제 (예전엔 10초 동안 남아 있었음)
+        end = [i for k, i in ev if k == 'distracted_end'][0]
+        self.assertAlmostEqual(end['at'], 19.9)
+        self.assertAlmostEqual(end['sec'], 9.9, places=6)   # 해제 대기 3초는 딴짓에 포함되지 않음
+
+    def test_custom_end_sec(self):
+        t = FocusTracker(absent_sec=30, confirm_frames=3, phone_sec=5, phone_end_sec=8)
+        run(t, 0, 10, True)
+        run(t, 10, 20, True, phone=True)
+        run(t, 20, 27, True)
+        self.assertEqual(t.state, DISTRACTED)
+        run(t, 27, 29, True)
+        self.assertEqual(t.state, PRESENT)
 
 
 if __name__ == '__main__':

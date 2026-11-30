@@ -10,15 +10,16 @@
   distracted_sec : 딴짓 구간 합
   focus_sec      : present_sec - distracted_sec  (= 순공시간)
 
-딴짓(E2): 세션 중 YOLO 'cell phone' 이 PHONE_SEC 이상 연속 검출되면 DISTRACTED,
-PHONE_SEC 동안 미검출이면 PRESENT 복귀. 확인에 걸린 시간도 정확히 반영하도록
+딴짓(E2, V6 개선): 세션 중 폰(PHONE_CLASSES, 기본 'cell phone' · 'remote')이 PHONE_SEC(5초) 이상
+연속 검출되면 DISTRACTED, PHONE_END_SEC(3초) 동안 미검출이면 PRESENT 복귀. 확인에 걸린 시간도 정확히 반영하도록
 딴짓 구간은 '첫 검출 시각 ~ 마지막 검출 시각' 으로 소급 계산한다.
 PHONE_GAP_SEC 이하의 짧은 미검출(YOLO 깜빡임)은 연속으로 본다.
 
 얼굴 식별은 YOLO person 영역에서 Haar 로 얼굴을 찾고 enroll_face.py 로 학습한 LBPH 모델로 판정한다.
 전부 PC 에서 처리하고 서버로는 결과만 보낸다: 세션(POST /api/sessions/) · 상태 전이(POST /api/events/) · 게시글.
 
-환경변수: ABSENT_SEC(30) · CONFIRM_FRAMES(3) · FACE_THRESHOLD(60) · PHONE_SEC(10) · PHONE_GAP_SEC(1)
+환경변수: ABSENT_SEC(30) · CONFIRM_FRAMES(3) · FACE_THRESHOLD(60) · PHONE_CLASSES(cell phone,remote)
+          PHONE_SEC(5) · PHONE_END_SEC(3) · PHONE_GAP_SEC(1)   — 기본값 · 변경 이력: params.py, docs/tuning.md
 """
 import atexit
 import os
@@ -30,6 +31,7 @@ from datetime import datetime
 import cv2
 import numpy as np
 
+import params
 from api_client import iso, upload_posts_enabled
 
 EDGE_DIR = pathlib.Path(__file__).resolve().parent
@@ -82,10 +84,12 @@ class FocusTracker:
     딴짓 중에 세션이 끝나면 session_end 앞에 distracted_end 가 먼저 온다.
     """
 
-    def __init__(self, absent_sec=30.0, confirm_frames=3, phone_sec=10.0, phone_gap_sec=1.0):
+    def __init__(self, absent_sec=30.0, confirm_frames=3, phone_sec=params.DEFAULT_PHONE_SEC,
+                 phone_gap_sec=params.DEFAULT_PHONE_GAP_SEC, phone_end_sec=params.DEFAULT_PHONE_END_SEC):
         self.absent_sec = absent_sec
         self.confirm_frames = confirm_frames
-        self.phone_sec = phone_sec
+        self.phone_sec = phone_sec          # 딴짓 시작: 폰 연속 검출 시간
+        self.phone_end_sec = phone_end_sec  # 딴짓 해제: 폰 미검출 시간 (V6: 시작 기준과 분리)
         self.phone_gap_sec = phone_gap_sec
         self.state = IDLE
         self.since = None          # 현재 상태가 시작된 시각
@@ -137,7 +141,7 @@ class FocusTracker:
             self.state, self.since = DISTRACTED, now
             self.d_start = self.phone_since  # 첫 검출 시각으로 소급
             events.append(('distracted_start', {'at': self.d_start}))
-        elif self.state == DISTRACTED and now - self.phone_last >= self.phone_sec:
+        elif self.state == DISTRACTED and now - self.phone_last >= self.phone_end_sec:
             self.distracted.append((self.d_start, self.phone_last))  # 마지막 검출 시각까지만 딴짓
             events.append(('distracted_end', {'at': self.phone_last, 'sec': self.phone_last - self.d_start}))
             self.d_start = None
@@ -265,9 +269,10 @@ class PresenceDetection:
     ABSENT_SEC = env_float('ABSENT_SEC', 30)               # 이 시간 이상 안 보이면 세션 종료
     THRESHOLD = env_float('FACE_THRESHOLD', 60)            # LBPH 거리: 작을수록 유사. 본인≈40, 타인≈75~ 사이에 선을 긋는다
     CONFIRM_FRAMES = int(os.environ.get('CONFIRM_FRAMES', 3))  # 연속 N프레임 인식돼야 '재석' 확정
-    PHONE_SEC = env_float('PHONE_SEC', 10)                 # 휴대폰 연속 검출/미검출 이 시간 이상 → 딴짓 시작/종료
-    PHONE_GAP_SEC = env_float('PHONE_GAP_SEC', 1)          # 이 시간 이하 미검출은 '연속'으로 본다 (YOLO 깜빡임)
-    PHONE_CLASS = 'cell phone'
+    PHONE_SEC = params.phone_sec()                         # 폰 연속 검출 이 시간 이상 → 딴짓 시작 (기본 5)
+    PHONE_END_SEC = params.phone_end_sec()                 # 폰 미검출 이 시간 이상 → 딴짓 해제 (기본 3)
+    PHONE_GAP_SEC = params.phone_gap_sec()                 # 이 시간 이하 미검출은 '연속'으로 본다 (YOLO 깜빡임)
+    PHONE_CLASSES = params.phone_classes()                 # 폰으로 집계할 YOLO 클래스 (기본 cell phone, remote)
 
     def __init__(self, client, control=None):
         """client: api_client.ApiClient (서버가 없어도 생성은 성공한다).
@@ -291,13 +296,15 @@ class PresenceDetection:
         self.reporter = SessionReporter(client)
         self.upload_posts = upload_posts_enabled()  # 사진 게시글: 기본 꺼짐 (UPLOAD_POSTS=1)
         self.font = self._load_font()
-        self.tracker = FocusTracker(self.ABSENT_SEC, self.CONFIRM_FRAMES, self.PHONE_SEC, self.PHONE_GAP_SEC)
+        self.tracker = FocusTracker(self.ABSENT_SEC, self.CONFIRM_FRAMES, phone_sec=self.PHONE_SEC,
+                                    phone_gap_sec=self.PHONE_GAP_SEC, phone_end_sec=self.PHONE_END_SEC)
         self.gate = MeasureGate(self.tracker)
         self.enabled = True
         atexit.register(self.close)  # ApiClient.close 보다 나중에 등록 → 먼저 실행 (세션 전송 후 flush)
         print(f'[Presence] enabled for {self.username} ({model}) '
               f'(ABSENT_SEC={self.ABSENT_SEC:g}, CONFIRM_FRAMES={self.CONFIRM_FRAMES}, FACE_THRESHOLD={self.THRESHOLD:g}, '
-              f'PHONE_SEC={self.PHONE_SEC:g}, PHONE_GAP_SEC={self.PHONE_GAP_SEC:g})')
+              f'PHONE_CLASSES={",".join(self.PHONE_CLASSES)}, PHONE_SEC={self.PHONE_SEC:g}, '
+              f'PHONE_END_SEC={self.PHONE_END_SEC:g}, PHONE_GAP_SEC={self.PHONE_GAP_SEC:g})')
 
     def close(self):
         """종료 시 진행 중인 세션을 마지막 인식 시각으로 닫아 전송 (Ctrl+C 로 끝내도 세션이 남도록)."""
@@ -350,7 +357,7 @@ class PresenceDetection:
         """매 프레임 호출: 상태 갱신 + 오버레이. 세션 시작/종료 시 서버에 게시. 프레임 정보는 self.last 에 남긴다."""
         now = time.time()
         classes = [names[int(cls)] for *_, cls in det]
-        phone_raw = self.PHONE_CLASS in classes
+        phone_raw = params.is_phone(classes, self.PHONE_CLASSES)  # V6: 'remote' 도 폰으로 집계
         self.last = {'ts': now, 'owner_seen': False, 'phone_seen': phone_raw,
                      'person_count': classes.count('person'), 'state': IDLE}
         if not self.enabled:
