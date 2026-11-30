@@ -106,3 +106,54 @@ suspend fun FocusApi.control(): ApiResult<ControlState> = get("/api/control/", :
 /** 측정 시작(true) / 종료(false). PC 의 Edge 가 5초 안에 반영한다. */
 suspend fun FocusApi.setMeasuring(enabled: Boolean): ApiResult<ControlState> =
     putJson("/api/control/", JSONObject().put("enabled", enabled).toString(), ::parseControl)
+
+/** GET /api/stats/monthly/ 의 하루 (server/study/stats.py monthly_summary) */
+data class DayStat(
+    val date: String,           // "2026-12-03"
+    val focusSec: Double,
+    val presentSec: Double,
+    val distractedSec: Double,
+    val sessions: Int,
+) {
+    val focusRate: Double get() = if (presentSec > 0) focusSec / presentSec else 0.0
+}
+
+/** GET /api/stats/monthly/?month=YYYY-MM — 그달 모든 날짜 (세션 없는 날은 0) */
+data class MonthlyStats(
+    val month: String,          // "2026-12"
+    val days: List<DayStat>,
+    val totalFocusSec: Double,
+    val maxFocusSec: Double,
+    val activeDays: Int,
+) {
+    fun day(date: String): DayStat? = days.firstOrNull { it.date == date }
+}
+
+fun parseMonthlyStats(json: String): MonthlyStats {
+    val o = JSONObject(json)
+    val arr = o.optJSONArray("days") ?: JSONArray()
+    val days = (0 until arr.length()).map { i ->
+        val d = arr.getJSONObject(i)
+        DayStat(
+            date = d.getString("date"),
+            focusSec = d.optDouble("focus_sec", 0.0),
+            presentSec = d.optDouble("present_sec", 0.0),
+            distractedSec = d.optDouble("distracted_sec", 0.0),
+            sessions = d.optInt("sessions", 0),
+        )
+    }
+    return MonthlyStats(
+        month = o.getString("month"),
+        days = days,
+        totalFocusSec = o.optDouble("total_focus_sec", days.sumOf { it.focusSec }),
+        maxFocusSec = o.optDouble("max_focus_sec", days.maxOfOrNull { it.focusSec } ?: 0.0),
+        activeDays = o.optInt("active_days", days.count { it.focusSec > 0 }),
+    )
+}
+
+suspend fun FocusApi.monthlyStats(month: String): ApiResult<MonthlyStats> =
+    get("/api/stats/monthly/?month=$month", ::parseMonthlyStats)
+
+/** 그날(Asia/Seoul, 세션 시작 기준) 내 세션. 서버는 최신순 → 화면은 시간순으로 뒤집어 쓴다. */
+suspend fun FocusApi.sessionsOn(date: String): ApiResult<List<StudySession>> =
+    get("/api/sessions/?date=$date") { parseSessions(it).sortedBy { s -> s.startedAt } }

@@ -42,6 +42,7 @@ Edge  (5초마다)  ── PUT /api/status/ {state, present_sec…} ─▶ 서�
 | server | `blog/` | Post 블로그, 인증 (기존) | ✔ |
 | server | `study/` | Session/Event/Note/Goal/Badge/Friendship, 집계·랭킹 API (신규 앱) | |
 | android | `MainActivity.kt` → 패키지 분리 | `auth/ home/ calendar/ ranking/ note/` (신규) | ML Kit 부분 ✔ |
+| android | `calendar/` | 달력 히트맵 (C3): `GET /api/stats/monthly/` 로 월 달력, 순공부시간 4단계 색(1h 미만 · 1–2h · 2–4h · 4h 이상, 목업 그린 톤), 날짜 → `GET /api/sessions/?date=` 세션 목록, ‹ › 이전 · 다음 달 | |
 
 ## 데이터 모델 (server/study)
 ```

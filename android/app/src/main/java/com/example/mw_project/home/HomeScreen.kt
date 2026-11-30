@@ -187,7 +187,7 @@ fun HomeScreen(api: FocusApi, state: HomeState, modifier: Modifier = Modifier) {
 // ---------------------------------------------------------------- 카드
 
 @Composable
-private fun FocusCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun FocusCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier.fillMaxWidth()
             .shadow(6.dp, RoundedCornerShape(18.dp), ambientColor = FocusIndigo.copy(alpha = .08f), spotColor = FocusIndigo.copy(alpha = .08f))
@@ -198,10 +198,10 @@ private fun FocusCard(modifier: Modifier = Modifier, content: @Composable Column
 }
 
 @Composable
-private fun CardLabel(text: String) = Text(text, fontSize = 12.sp, color = FocusMute, fontWeight = FontWeight.Medium)
+internal fun CardLabel(text: String) = Text(text, fontSize = 12.sp, color = FocusMute, fontWeight = FontWeight.Medium)
 
 @Composable
-private fun Pill(text: String, fg: Color, bg: Color) = Text(
+internal fun Pill(text: String, fg: Color, bg: Color) = Text(
     text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
     modifier = Modifier.background(bg, RoundedCornerShape(999.dp)).padding(horizontal = 9.dp, vertical = 3.dp),
 )
@@ -390,7 +390,7 @@ private fun SessionsCard(sessions: List<StudySession>, today: String) {
 }
 
 @Composable
-private fun ErrorCard(message: String, onRetry: () -> Unit) {
+internal fun ErrorCard(message: String, onRetry: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().background(FocusRedSoft, RoundedCornerShape(14.dp)).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

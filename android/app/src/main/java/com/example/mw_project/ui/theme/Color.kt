@@ -19,3 +19,13 @@ val FocusTrack = Color(0xFFE8ECF3)       // bar 배경
 val FocusRingTrack = Color(0xFFECECF6)   // ring 배경
 val FocusDivider = Color(0xFFEFEFF5)
 val FocusTabIcon = Color(0xFFE4E4EF)     // .tab .ic (비선택)
+val FocusGold = Color(0xFFFFB020)        // --gold : 오늘 테두리
+
+// 달력 히트맵 (mock.html .cal .l1~.l4) — 0 은 공부 안 한 날
+val HeatEmpty = Color(0xFFEEF2F8)
+val HeatEmptyText = Color(0xFF8A93A6)
+val Heat1 = Color(0xFFDCFCE7)
+val Heat2 = Color(0xFF86EFAC)
+val Heat2Text = Color(0xFF14532D)
+val Heat3 = Color(0xFF22C55E)
+val Heat4 = Color(0xFF15803D)

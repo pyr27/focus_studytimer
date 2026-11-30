@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.mw_project.auth.LoginScreen
+import com.example.mw_project.calendar.CalendarScreen
+import com.example.mw_project.calendar.CalendarState
+import com.example.mw_project.calendar.calendarSubtitle
 import com.example.mw_project.data.API_BASE_URL
 import com.example.mw_project.data.AuthSession
 import com.example.mw_project.data.FocusApi
@@ -104,12 +107,13 @@ fun FocusApp(store: TokenStore, api: FocusApi) {
     }
 }
 
-enum class Tab(val label: String) { HOME("홈"), BLOG("블로그") }
+enum class Tab(val label: String) { HOME("홈"), CALENDAR("달력"), BLOG("블로그") }
 
 @Composable
 fun MainShell(session: AuthSession, api: FocusApi) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val homeState = remember(session.token) { HomeState() }  // 탭을 오가도 홈 데이터 유지
+    val calendarState = remember(session.token) { CalendarState(todayString()) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(FocusBg).systemBarsPadding()) {
         when (tab) {
@@ -121,17 +125,28 @@ fun MainShell(session: AuthSession, api: FocusApi) {
                 onRefresh = { scope.launch { homeState.load(api) } },
                 refreshing = homeState.loading,
             )
+            Tab.CALENDAR -> ScreenHeader(
+                title = calendarState.month.label,
+                subtitle = calendarSubtitle(calendarState),
+                onLogout = api::logout,
+                onRefresh = { scope.launch { calendarState.load(api) } },
+                refreshing = calendarState.loading,
+            )
             Tab.BLOG -> ScreenHeader(title = "포토블로그", subtitle = "${session.username} 님", onLogout = api::logout)
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
                 Tab.HOME -> HomeScreen(api, homeState)
+                Tab.CALENDAR -> CalendarScreen(api, calendarState)
                 Tab.BLOG -> PhotoBlogScreen(api.http)
             }
         }
         BottomTabs(tab, onSelect = { tab = it })
     }
 }
+
+/** 기기 시간대 기준 오늘 "2026-12-05" (달력 첫 화면 · 오늘 표시) */
+fun todayString(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
 /** 목업 .tab: 흰 배경 · 둥근 사각 아이콘 · 선택 시 인디고. */
 @Composable
