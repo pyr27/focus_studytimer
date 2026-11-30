@@ -47,11 +47,11 @@ $issues = @(
     @('[11/24] D1 레포 초기 세팅 + 공통평가 02 코드 이관', 'docs', $M1, @'
 ## 할 일
 - [ ] 세팅 zip(README, .github, docs, scripts) 커밋 · push
-- [ ] mobile_webservice_midterm2 → edge/ server/ android/ 이관 (SETUP.md 5번 robocopy)
+- [ ] mobile_webservice_midterm2 → Edge_System/ Service_System/ Client_System/ 이관 (SETUP.md 5번 robocopy)
 - [ ] venv · runs · faces · db.sqlite3 · 테스트 이미지 제외 확인
 - [ ] Actions CI 실행 확인 (실패 job 있으면 메모)
 ## 완료 조건
-레포에서 edge/server/android 코드가 보이고 첫 커밋 이력이 남음
+레포에서 Edge_System/Service_System/Client_System 코드가 보이고 첫 커밋 이력이 남음
 '@),
     @('[11/25] E1 재석 측정 상태머신 정리 (IDLE / PRESENT / DISTRACTED)', 'edge', $M1, @'
 ## 할 일

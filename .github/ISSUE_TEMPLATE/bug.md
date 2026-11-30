@@ -12,4 +12,4 @@ labels: bug
 ## 기대 동작
 
 ## 환경
-- edge / server / android · 로컬 / Pythonanywhere
+- Edge_System / Service_System / Client_System · 로컬 / Pythonanywhere

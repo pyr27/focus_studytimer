@@ -16,7 +16,7 @@ cd C:\4-2\mwp
 git clone https://github.com/pyr27/focus_studytimer.git
 cd focus_studytimer
 ```
-이 zip의 내용(README.md, SETUP.md, .github/, docs/, edge/, server/, android/, scripts/, .gitignore)을 **이 폴더 안에** 그대로 풀기.
+이 zip의 내용(README.md, SETUP.md, .github/, docs/, Edge_System/, Service_System/, Client_System/, scripts/, .gitignore)을 **이 폴더 안에** 그대로 풀기.
 `dir` 했을 때 `.github`, `docs`, `scripts` 가 보이면 맞게 푼 것.
 
 ## 3. 첫 커밋 · push
@@ -38,9 +38,9 @@ git push -u origin main
 ## 5. 02 코드 이관 (D5)
 ```powershell
 # midterm2 레포에서 폴더 복사 (venv, runs, faces, db.sqlite3, media/images/2026/11 제외)
-robocopy C:\4-2\mwp\mobile_webservice_midterm2\YOLOv5         edge    /E /XD venv runs faces __pycache__ .git
-robocopy C:\4-2\mwp\mobile_webservice_midterm2\PhotoBlogServer server  /E /XD venv htmlcov __pycache__ .claude /XF db.sqlite3 .coverage
-robocopy C:\4-2\mwp\mobile_webservice_midterm2\PhotoViewer     android /E /XD build .gradle .idea .kotlin
+robocopy C:\4-2\mwp\mobile_webservice_midterm2\YOLOv5         Edge_System    /E /XD venv runs faces __pycache__ .git
+robocopy C:\4-2\mwp\mobile_webservice_midterm2\PhotoBlogServer Service_System /E /XD venv htmlcov __pycache__ .claude /XF db.sqlite3 .coverage
+robocopy C:\4-2\mwp\mobile_webservice_midterm2\PhotoViewer     Client_System  /E /XD build .gradle .idea .kotlin
 git add -A; git commit -m "D5: 공통평가 02 코드 이관"; git push
 ```
 이후 Actions가 초록불이면 D6 완료.
