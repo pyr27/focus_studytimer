@@ -23,6 +23,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.mw_project.auth.LoginScreen
+import com.example.mw_project.calendar.CalendarScreen
+import com.example.mw_project.calendar.CalendarState
+import com.example.mw_project.calendar.calendarSubtitle
+import com.example.mw_project.note.NoteCard
+import com.example.mw_project.note.NoteEditorDialog
 import com.example.mw_project.data.API_BASE_URL
 import com.example.mw_project.data.AuthSession
 import com.example.mw_project.data.FocusApi
@@ -42,10 +47,9 @@ import com.example.mw_project.ui.theme.FocusMute
 import com.example.mw_project.ui.theme.FocusTabIcon
 import com.example.mw_project.ui.theme.FocusTrack
 import com.example.mw_project.ui.theme.Mw_projectTheme
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.label.ImageLabeling
-import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
-import kotlinx.coroutines.tasks.await
+import com.example.mw_project.ml.ImageLabel
+import com.example.mw_project.ml.labelImage
+import com.example.mw_project.ml.rememberImageLabeler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,9 +66,6 @@ import java.util.*
 
 // 서버 주소: app/build.gradle.kts 의 focusApiBaseUrl 한 곳에서 관리 (기본 http://10.0.2.2:8000)
 val SITE_URL: String = API_BASE_URL
-
-// 편의 기능 ②: 온디바이스 이미지 라벨링 결과
-data class ImageLabel(val text: String, val confidence: Float)
 
 data class Post(
     val id: Int,
@@ -104,12 +105,13 @@ fun FocusApp(store: TokenStore, api: FocusApi) {
     }
 }
 
-enum class Tab(val label: String) { HOME("홈"), BLOG("블로그") }
+enum class Tab(val label: String) { HOME("홈"), CALENDAR("달력"), BLOG("블로그") }
 
 @Composable
 fun MainShell(session: AuthSession, api: FocusApi) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val homeState = remember(session.token) { HomeState() }  // 탭을 오가도 홈 데이터 유지
+    val calendarState = remember(session.token) { CalendarState(todayString()) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(FocusBg).systemBarsPadding()) {
         when (tab) {
@@ -121,17 +123,45 @@ fun MainShell(session: AuthSession, api: FocusApi) {
                 onRefresh = { scope.launch { homeState.load(api) } },
                 refreshing = homeState.loading,
             )
+            Tab.CALENDAR -> ScreenHeader(
+                title = calendarState.month.label,
+                subtitle = calendarSubtitle(calendarState),
+                onLogout = api::logout,
+                onRefresh = { scope.launch { calendarState.load(api) } },
+                refreshing = calendarState.loading,
+            )
             Tab.BLOG -> ScreenHeader(title = "포토블로그", subtitle = "${session.username} 님", onLogout = api::logout)
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
                 Tab.HOME -> HomeScreen(api, homeState)
+                Tab.CALENDAR -> CalendarWithNotes(api, calendarState)
                 Tab.BLOG -> PhotoBlogScreen(api.http)
             }
         }
         BottomTabs(tab, onSelect = { tab = it })
     }
 }
+
+/** 달력 + 날짜를 누르면 그날 세션 · 공부 기록, [기록 작성/수정] → 편집 화면 (C3 · C5) */
+@Composable
+fun CalendarWithNotes(api: FocusApi, state: CalendarState) {
+    var editing by remember { mutableStateOf<String?>(null) }
+    CalendarScreen(api, state) { date ->
+        NoteCard(state.note, state.noteLoaded, state.noteError?.message, onEdit = { editing = date })
+    }
+    editing?.let { date ->
+        NoteEditorDialog(
+            api = api, date = date, note = state.note.takeIf { it?.date == date },
+            day = state.monthly?.day(date),
+            onDismiss = { editing = null },
+            onSaved = { saved -> state.noteChanged(date, saved); editing = null },
+        )
+    }
+}
+
+/** 기기 시간대 기준 오늘 "2026-12-05" (달력 첫 화면 · 오늘 표시) */
+fun todayString(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
 /** 목업 .tab: 흰 배경 · 둥근 사각 아이콘 · 선택 시 인디고. */
 @Composable
@@ -509,19 +539,13 @@ fun PostFormDialog(
     // 편의 기능 ②: 이미지를 고르면 기기 내부에서 ML Kit 라벨링 → 제목/본문 자동 채움
     var labels by remember { mutableStateOf<List<ImageLabel>>(emptyList()) }
     var labelStatus by remember { mutableStateOf("") }
-    val labeler = remember {
-        ImageLabeling.getClient(
-            ImageLabelerOptions.Builder().setConfidenceThreshold(0.6f).build()
-        )
-    }
-    // 다이얼로그가 닫히면 ML Kit 네이티브 리소스 해제
-    DisposableEffect(Unit) { onDispose { labeler.close() } }
+    // ML Kit 라벨러 (ml/ImageLabels.kt, 공부 기록 화면과 공용). 다이얼로그가 닫히면 네이티브 리소스 해제
+    val labeler = rememberImageLabeler()
     LaunchedEffect(selectedImageUri) {
         val uri = selectedImageUri ?: return@LaunchedEffect
         labelStatus = "온디바이스 이미지 분석 중..."
         try {
-            val result = labeler.process(InputImage.fromFilePath(context, uri)).await()
-            labels = result.map { ImageLabel(it.text, it.confidence) }.sortedByDescending { it.confidence }
+            labels = labelImage(context, labeler, uri)
             if (labels.isEmpty()) {
                 labelStatus = "인식된 객체가 없습니다."
             } else {

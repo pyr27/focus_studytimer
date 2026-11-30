@@ -131,5 +131,13 @@ REST_FRAMEWORK = {
     'PAGE_SIZE': 10
 }
 
+# 집계 API 캐시 (study.stats, 60초). 프로세스 메모리 캐시 — Pythonanywhere 단일 워커 기준
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'LOCATION': 'focus-stats',
+    }
+}
+
 LOGIN_REDIRECT_URL = 'post_list'
 LOGOUT_REDIRECT_URL = 'post_list'

@@ -35,18 +35,21 @@ Edge  (5초마다)  ── PUT /api/status/ {state, present_sec…} ─▶ 서�
 | edge | `presence.py` | 얼굴 식별 + 재석/비움/딴짓 상태 | ✔ |
 | edge | `params.py` | 폰 판정 기본값 (PHONE_CLASSES · PHONE_SEC · PHONE_END_SEC), 변경 기록은 `docs/tuning.md` | |
 | edge | `distraction.py` | cell phone 기반 딴짓 판정 (신규) | |
-| edge | `queue.py` | SQLite 큐, 재전송 (신규) | |
+| edge | `offline_queue.py` | 세션 · 이벤트 SQLite 오프라인 큐 (`edge/queue.sqlite3`), 지수 백오프 재전송 (E4, 신규) | |
+| edge | `api_client.py` | 서버 REST 클라이언트 (로그인 · 백그라운드 전송 · 큐 연결) | |
 | edge | `remote_control.py` | 측정 시작/종료 제어값 폴링 · 5초 상태 보고 (신규) | |
 | edge | `changedetection.py` | 미등록 인원 침입 게시 | ✔ |
 | server | `blog/` | Post 블로그, 인증 (기존) | ✔ |
 | server | `study/` | Session/Event/Note/Goal/Badge/Friendship, 집계·랭킹 API (신규 앱) | |
 | android | `MainActivity.kt` → 패키지 분리 | `auth/ home/ calendar/ ranking/ note/` (신규) | ML Kit 부분 ✔ |
+| android | `note/` · `ml/` | 공부 기록 작성 · 수정 (C5): 달력에서 날짜 → 기록 카드 → 편집 화면, 사진 첨부 시 `ml/ImageLabels.kt`(포토블로그와 공용 ML Kit 라벨링, 기기 안에서 분석) → 상위 라벨 5개를 태그로, `/api/notes/` multipart 업로드 (긴 변 1600px JPEG 로 줄여서) | ML Kit 부분 ✔ |
+| android | `calendar/` | 달력 히트맵 (C3): `GET /api/stats/monthly/` 로 월 달력, 순공부시간 4단계 색(1h 미만 · 1–2h · 2–4h · 4h 이상, 목업 그린 톤), 날짜 → `GET /api/sessions/?date=` 세션 목록, ‹ › 이전 · 다음 달 | |
 
 ## 데이터 모델 (server/study)
 ```
 StudySession(user, started_at, ended_at, present_sec, distracted_sec, focus_sec, source='edge', client_uuid unique)
 FocusEvent(user, session?, type[present_start|present_end|distracted_start|distracted_end|pause|resume], at, snapshot?)
-StudyNote(user, date unique_together, content, image?, tags[])
+StudyNote(user, date, content, image?, tags[])   # (user, date) 유일, tags = ML Kit 라벨 (S5)
 Goal(user, period[day|week|month], target_sec, active)
 Badge(user, code, earned_at, meta)        # daily_goal, streak_3, streak_7, week_goal, first_10h ...
 Friendship(from_user, to_user, status[pending|accepted], created_at)
@@ -55,6 +58,9 @@ Friendship(from_user, to_user, status[pending|accepted], created_at)
 
 ## 비기능
 - 보안: 모든 쓰기 API Token 필수, 소유자 외 404, 이미지 업로드 크기/형식 검증
-- 성능: 집계·랭킹 LocMemCache 60s, 세션 생성 시 캐시 무효화, 랭킹 30req/min 스로틀
-- 오프라인: Edge 큐 (서버 불통 시 저장 → 지수 백오프 재전송)
-- 프라이버시: 얼굴 영상은 Edge(PC) 안에서만 처리하고 서버에는 시간·상태만 전송 (세션·이벤트·5초 상태 보고 = 상태 문자열 + 누적 초). 얼굴 사진·영상은 전송하지 않음 (사진 게시글은 기본 꺼짐 · `UPLOAD_POSTS=1` 일 때만 320×240 썸네일). 측정 OFF 면 얼굴 식별도 하지 않음
+- 성능 (S2): 일/월 집계 API LocMemCache 60s (`X-Cache: HIT|MISS`), 사용자별 세대 번호 키 → 세션 저장 · 삭제 시그널(`study/signals.py`)이 그 사용자 캐시만 무효화. 랭킹 30req/min 스로틀(예정)
+- 오프라인 (E4): Edge 는 세션 · 이벤트를 먼저 `edge/queue.sqlite3` 에 저장하고 보낸 뒤 지운다.
+  서버 불통 · 5xx 면 남겨 두고 2 → 4 → 8 … 최대 300초 간격으로 재전송, 프로그램을 다시 켜도 남은 것부터 전송.
+  중복 방지: 큐는 같은 세션(`client_uuid`)을 한 번만 저장, 서버는 같은 `client_uuid` 세션 · 같은 (`session_uuid`, `type`, `at`) 이벤트를 기존 건(200)으로 반환.
+  서버가 내용을 거부(4xx, 401 · 408 · 429 제외)하면 다시 보내도 안 되므로 경고 후 큐에서 뺀다. 큐에는 시간 · 상태 값만 저장 (사진 없음)
+- 프라이버시: 얼굴 영상은 Edge(PC) 안에서만 처리하고 서버에는 시간·상태만 전송 (세션·이벤트·5초 상태 보고 = 상태 문자열 + 누적 초). 얼굴 사진·영상은 전송하지 않음 (사진 게시글은 기본 꺼짐 · `UPLOAD_POSTS=1` 일 때만 320×240 썸네일). 측정 OFF 면 얼굴 식별도 하지 않음. 공부 기록 사진은 사용자가 직접 첨부하고 저장할 때만 서버로 올라가며, ML Kit 라벨링은 기기 안에서 한다

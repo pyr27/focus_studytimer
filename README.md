@@ -34,4 +34,4 @@ python manage.py migrate && python manage.py createsuperuser && python manage.py
 cd edge && python -m venv venv && . venv/bin/activate && pip install -r requirements.txt
 python enroll_face.py --name <계정> && python detect.py --source 0
 ```
-앱·웹에서 **측정 시작**을 눌러야 Edge 가 측정을 시작한다. 주요 환경변수: `REMOTE_CONTROL=0`(항상 측정) · `SHOW_PREVIEW=0`(창 없이 측정) · `PREVIEW_WIDTH=800`(창 시작 너비, 마우스로 크기 조절 가능) · `LOG_FRAMES=1`(검증용 CSV) · `UPLOAD_POSTS=1`(사진 게시, 기본 꺼짐)
+앱·웹에서 **측정 시작**을 눌러야 Edge 가 측정을 시작한다. 주요 환경변수: `REMOTE_CONTROL=0`(항상 측정) · `SHOW_PREVIEW=0`(창 없이 측정) · `PREVIEW_WIDTH=800`(창 시작 너비, 마우스로 크기 조절 가능) · `LOG_FRAMES=1`(검증용 CSV) · `UPLOAD_POSTS=1`(사진 게시, 기본 꺼짐) · `QUEUE_DB`(오프라인 큐 파일, 기본 `edge/queue.sqlite3` — 서버가 꺼져 있던 동안의 세션은 켜지면 자동 전송)

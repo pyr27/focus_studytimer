@@ -1,3 +1,6 @@
+import uuid as uuid_lib
+from pathlib import Path
+
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -85,3 +88,28 @@ class FocusEvent(models.Model):
 
     def __str__(self):
         return f'{self.user} {self.type} {self.at:%Y-%m-%d %H:%M:%S}'
+
+
+def note_image_path(instance, filename):
+    """notes/<user id>/<무작위 uuid>.<확장자> — 원래 파일 이름 · 날짜가 URL 에 드러나지 않게."""
+    ext = Path(filename).suffix.lower()[:5] or '.jpg'
+    return f'notes/{instance.user_id}/{uuid_lib.uuid4().hex}{ext}'
+
+
+class StudyNote(models.Model):
+    """하루 공부 기록 (S5). 사용자 · 날짜당 1개. tags 는 앱이 사진에서 ML Kit 로 뽑은 라벨 (사용자가 고칠 수 있음)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='study_notes')
+    date = models.DateField()
+    content = models.TextField(blank=True, default='')
+    image = models.ImageField(upload_to=note_image_path, blank=True, null=True)
+    tags = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-date']
+        constraints = [models.UniqueConstraint(fields=['user', 'date'], name='unique_note_per_user_date')]
+
+    def __str__(self):
+        return f'{self.user} {self.date} {self.content[:20]}'

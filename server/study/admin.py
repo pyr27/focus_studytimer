@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import FocusEvent, MeasureState, StudySession
+from .models import FocusEvent, MeasureState, StudyNote, StudySession
 
 
 @admin.register(StudySession)
@@ -19,3 +19,9 @@ class FocusEventAdmin(admin.ModelAdmin):
 @admin.register(MeasureState)
 class MeasureStateAdmin(admin.ModelAdmin):
     list_display = ('user', 'enabled', 'state', 'measuring', 'reported_at')
+
+
+@admin.register(StudyNote)
+class StudyNoteAdmin(admin.ModelAdmin):
+    list_display = ('user', 'date', 'content', 'tags', 'updated_at')
+    list_filter = ('user',)

@@ -1,6 +1,10 @@
 from rest_framework import serializers
 
-from .models import FocusEvent, MeasureState, StudySession
+from .models import FocusEvent, MeasureState, StudyNote, StudySession
+
+MAX_TAGS = 10
+MAX_TAG_LEN = 40
+MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5MB
 
 
 class ControlSerializer(serializers.ModelSerializer):
@@ -56,3 +60,61 @@ class FocusEventSerializer(serializers.ModelSerializer):
         model = FocusEvent
         fields = ('id', 'type', 'at', 'session', 'session_uuid', 'created_at')
         read_only_fields = ('id', 'session', 'created_at')
+
+
+class StudyNoteSerializer(serializers.ModelSerializer):
+    """공부 기록. user 는 요청 사용자. multipart(사진 포함) · JSON 모두 받는다.
+    multipart 에서 tags 는 JSON 문자열('["Text", "Paper"]'), remove_image=true 면 사진 삭제."""
+
+    remove_image = serializers.BooleanField(write_only=True, required=False, default=False)
+
+    class Meta:
+        model = StudyNote
+        fields = ('id', 'date', 'content', 'image', 'tags', 'remove_image', 'created_at', 'updated_at')
+        read_only_fields = ('id', 'created_at', 'updated_at')
+        # (user, date) 중복은 validate 에서 요청 사용자 기준으로 검사 (user 가 본문에 없으므로)
+        validators = []
+
+    def validate_tags(self, value):
+        if not isinstance(value, list) or not all(isinstance(t, str) for t in value):
+            raise serializers.ValidationError('문자열 목록이어야 합니다.')
+        cleaned = []
+        for t in (t.strip() for t in value):
+            if not t:
+                continue
+            if len(t) > MAX_TAG_LEN:
+                raise serializers.ValidationError(f'태그는 {MAX_TAG_LEN}자 이하여야 합니다.')
+            if t not in cleaned:
+                cleaned.append(t)
+        if len(cleaned) > MAX_TAGS:
+            raise serializers.ValidationError(f'태그는 {MAX_TAGS}개까지입니다.')
+        return cleaned
+
+    def validate_image(self, value):
+        if value and value.size > MAX_IMAGE_BYTES:
+            raise serializers.ValidationError('사진은 5MB 이하여야 합니다.')
+        return value
+
+    def validate(self, attrs):
+        user = self.context['request'].user
+        day = attrs.get('date', getattr(self.instance, 'date', None))
+        dup = StudyNote.objects.filter(user=user, date=day)
+        if self.instance is not None:
+            dup = dup.exclude(pk=self.instance.pk)
+        if dup.exists():
+            raise serializers.ValidationError({'date': '이 날짜의 기록이 이미 있습니다. 수정(PATCH)해 주세요.'})
+        return attrs
+
+    def create(self, validated_data):
+        validated_data.pop('remove_image', None)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        remove = validated_data.pop('remove_image', False)
+        old = instance.image.name if instance.image else None
+        if remove and 'image' not in validated_data:
+            validated_data['image'] = None
+        note = super().update(instance, validated_data)
+        if old and (not note.image or note.image.name != old):
+            instance.image.storage.delete(old)  # 바뀌었거나 지운 옛 사진 파일 정리
+        return note

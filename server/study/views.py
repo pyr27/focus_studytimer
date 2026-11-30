@@ -3,16 +3,18 @@ from datetime import date as date_cls
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import mixins, status, viewsets
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import FocusEvent, StudySession
+from .models import FocusEvent, StudyNote, StudySession
 from .models import MeasureState
-from .serializers import ControlSerializer, FocusEventSerializer, StatusReportSerializer, StudySessionSerializer
-from .stats import daily_summary, live_status, set_enabled
+from .serializers import (ControlSerializer, FocusEventSerializer, StatusReportSerializer, StudyNoteSerializer,
+                          StudySessionSerializer)
+from .stats import cached_stats, daily_summary, live_status, monthly_summary, parse_month, set_enabled
 
 # Token 이 첫 번째여야 비인증 응답이 403 이 아닌 401 (WWW-Authenticate: Token)
 AUTH = [TokenAuthentication, SessionAuthentication]
@@ -82,18 +84,78 @@ class FocusEventViewSet(OwnedViewSet):
     serializer_class = FocusEventSerializer
     date_field = 'at'
 
+    def create(self, request, *args, **kwargs):
+        """Edge 오프라인 큐(E4)가 응답을 못 받고 다시 보낸 경우: 같은 (session_uuid, type, at) 면 기존 1건을 200 으로."""
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        if d.get('session_uuid'):
+            found = FocusEvent.objects.filter(user=request.user, session_uuid=d['session_uuid'], type=d['type'],
+                                              at=d['at']).first()
+            if found is not None:
+                return Response(self.get_serializer(found).data, status=status.HTTP_200_OK)
+        self.perform_create(serializer)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
     def perform_create(self, serializer):
         uuid = serializer.validated_data.get('session_uuid')
         session = StudySession.objects.filter(user=self.request.user, client_uuid=uuid).first() if uuid else None
         serializer.save(user=self.request.user, session=session)
 
 
+class StudyNoteViewSet(viewsets.ModelViewSet):
+    """공부 기록 CRUD (S5). Token 필수 (세션 로그인 불가), 본인 것만 (타인 것은 404).
+    ?date=YYYY-MM-DD → 그날 기록 (0 또는 1건), ?month=YYYY-MM → 그달 기록."""
+
+    serializer_class = StudyNoteSerializer
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        qs = StudyNote.objects.filter(user=self.request.user)
+        params = self.request.query_params
+        if 'date' in params:
+            qs = qs.filter(date=parse_date(self.request))
+        if params.get('month'):
+            try:
+                first = parse_month(params['month'])
+            except ValueError:
+                raise ValidationError({'month': 'YYYY-MM 형식이어야 합니다.'})
+            qs = qs.filter(date__year=first.year, date__month=first.month)
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+    def perform_destroy(self, instance):
+        if instance.image:
+            instance.image.delete(save=False)
+        instance.delete()
+
+
 @api_view(['GET'])
 @authentication_classes(AUTH)
 @permission_classes([IsAuthenticated])
 def daily_stats(request):
-    """하루(서버 시간대, 세션 시작 시각 기준) 합계와 집중도 = focus_sec / present_sec."""
-    return Response(daily_summary(request.user, parse_date(request)))
+    """하루(서버 시간대, 세션 시작 시각 기준) 합계와 집중도 = focus_sec / present_sec. 60초 캐시 (X-Cache 헤더)."""
+    day = parse_date(request)
+    data, hit = cached_stats(request.user, f'daily:{day.isoformat()}', lambda: daily_summary(request.user, day))
+    return Response(data, headers={'X-Cache': hit})
+
+
+@api_view(['GET'])
+@authentication_classes(AUTH)
+@permission_classes([IsAuthenticated])
+def monthly_stats(request):
+    """?month=YYYY-MM (생략 시 이번 달) 날짜별 focus_sec 등. 60초 캐시, 세션 생성 시 그 사용자 캐시 무효화."""
+    raw = request.query_params.get('month')
+    try:
+        first = parse_month(raw) if raw else timezone.localdate().replace(day=1)
+    except ValueError:
+        raise ValidationError({'month': 'YYYY-MM 형식이어야 합니다.'})
+    data, hit = cached_stats(request.user, f'monthly:{first:%Y-%m}', lambda: monthly_summary(request.user, first))
+    return Response(data, headers={'X-Cache': hit})
 
 
 @api_view(['GET', 'PUT'])

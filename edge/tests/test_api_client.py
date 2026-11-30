@@ -61,7 +61,8 @@ class ApiClientTest(unittest.TestCase):
         self.addCleanup(self.patch.stop)
         self.out = io.StringIO()
         with redirect_stdout(self.out):
-            return api_client.ApiClient(host='http://srv', username='u', password='p', background=False, **kw)
+            return api_client.ApiClient(host='http://srv', username='u', password='p', background=False,
+                                         queue_path=':memory:', **kw)
 
     def test_server_down_does_not_raise(self):
         fake = fake_requests(post=refused)
@@ -142,7 +143,8 @@ class ApiClientTest(unittest.TestCase):
     def test_background_worker_keeps_order_and_flushes(self):
         fake = fake_requests(post=ok_login, request=lambda *a, **kw: resp(201))
         with mock.patch.object(api_client, 'requests', fake), redirect_stdout(io.StringIO()):
-            c = api_client.ApiClient(host='http://srv', username='u', password='p', background=True)
+            c = api_client.ApiClient(host='http://srv', username='u', password='p', background=True,
+                                     queue_path=':memory:')
             for t in ('present_start', 'distracted_start', 'distracted_end', 'present_end'):
                 c.send_event(t, 1_700_000_000.0)
             c.close()
@@ -152,7 +154,8 @@ class ApiClientTest(unittest.TestCase):
     def test_worker_survives_exception(self):
         fake = fake_requests(post=ok_login, request=lambda *a, **kw: resp(201))
         with mock.patch.object(api_client, 'requests', fake), redirect_stdout(io.StringIO()) as out:
-            c = api_client.ApiClient(host='http://srv', username='u', password='p', background=True)
+            c = api_client.ApiClient(host='http://srv', username='u', password='p', background=True,
+                                     queue_path=':memory:')
             c.submit(lambda: 1 / 0)
             c.send_event('present_start', 1_700_000_000.0)
             c.close()
@@ -236,7 +239,8 @@ class ChangeDetectionTest(unittest.TestCase):
         fake = fake_requests(post=refused)
         with mock.patch.object(api_client, 'requests', fake), redirect_stdout(io.StringIO()) as out:
             cd = changedetection.ChangeDetection(['person', 'cell phone'],
-                                                 api_client.ApiClient(host='http://srv', background=False))
+                                                 api_client.ApiClient(host='http://srv', background=False,
+                                                                      queue_path=':memory:'))
         self.assertIsNone(cd.client.token)
         self.assertIn('서버 연결 실패', out.getvalue())
 

@@ -79,6 +79,8 @@ Content-Type: application/json
 ```
 알 수 없는 `type` → 400 `{"type": ["\"sleep\" is not a valid choice."]}`
 
+같은 사용자가 같은 (`session_uuid`, `type`, `at`) 를 다시 보내면 새로 만들지 않고 기존 건을 **200 OK** 로 반환 (Edge 오프라인 큐 재전송 안전, `session_uuid` 가 있을 때만)
+
 ### `GET /api/stats/daily/?date=2026-11-28` — 하루 집계
 `date` 생략 시 오늘 (Asia/Seoul). 그날 시작한 내 세션의 합계. `focus_rate = focus_sec / present_sec` (재석 0 이면 0).
 ```json
@@ -86,6 +88,24 @@ Content-Type: application/json
 {"date": "2026-11-28", "present_sec": 5400.0, "distracted_sec": 600.0, "focus_sec": 4800.0,
  "sessions": 2, "focus_rate": 0.8889}
 ```
+
+### `GET /api/stats/monthly/?month=2026-12` — 월 집계 (달력 히트맵용)
+`month` 생략 시 이번 달 (Asia/Seoul). 그달 모든 날짜를 1일부터 순서대로, 세션 없는 날은 0. 날짜 기준은 일 집계와 같다 (세션 `started_at`).
+```json
+200 OK
+{"month": "2026-12",
+ "days": [{"date": "2026-12-01", "focus_sec": 0.0, "present_sec": 0.0, "distracted_sec": 0.0, "sessions": 0},
+          {"date": "2026-12-02", "focus_sec": 0.0, "present_sec": 0.0, "distracted_sec": 0.0, "sessions": 0},
+          {"date": "2026-12-03", "focus_sec": 4000.0, "present_sec": 4600.0, "distracted_sec": 600.0, "sessions": 2},
+          "… 31일까지"],
+ "total_focus_sec": 4400.0, "max_focus_sec": 4000.0, "active_days": 2}
+```
+형식이 `YYYY-MM` 이 아니면 400 `{"month": ["YYYY-MM 형식이어야 합니다."]}`
+
+### 집계 캐시 (일 · 월 공통)
+- 결과를 **60초** 캐시 (LocMemCache). 응답 헤더 `X-Cache: HIT` (캐시) / `MISS` (새로 계산)
+- 캐시 키는 사용자별 → 다른 사용자 값이 섞이지 않음
+- 세션이 생성 · 수정 · 삭제되면(API · admin 모두) **그 사용자의** 일/월 캐시만 즉시 무효화 → 방금 끝난 세션이 바로 반영
 
 ### curl 예시
 ```bash
@@ -136,6 +156,40 @@ Content-Type: application/json
  "present_sec": 0.0, "distracted_sec": 0.0, "focus_sec": 0.0}
 ```
 앱 표시: `OFFLINE` → Edge 꺼짐 · `measuring=false` → 측정 대기 · `PRESENT` → 공부 중 · `DISTRACTED` → 딴짓 · `IDLE` → 자리 비움
+
+## 공부 기록 (S5)
+
+공통: **Token 필수** (웹 세션 로그인으로는 불가) → 없으면 401. 본인 기록만 보이고, 다른 사용자의 기록 id 로 접근하면 404.
+사용자 · 날짜당 1개. `tags` 는 앱이 사진에서 ML Kit(온디바이스)로 뽑은 라벨 (사용자가 고칠 수 있음).
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/api/notes/?date=2026-12-05` | 그날 기록 (0 또는 1건 배열) |
+| GET | `/api/notes/?month=2026-12` | 그달 기록 (최신 날짜순) · 둘 다 없으면 전체 |
+| POST | `/api/notes/` | 새 기록 (그 날짜에 이미 있으면 400) |
+| GET · PATCH · PUT · DELETE | `/api/notes/{id}/` | 조회 · 수정 · 삭제 (삭제 시 사진 파일도 지움) |
+
+JSON 또는 multipart (사진 포함). multipart 에서 `tags` 는 JSON 문자열.
+```http
+POST /api/notes/
+Authorization: Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b
+Content-Type: multipart/form-data; boundary=…
+
+date=2026-12-05
+content=• 알고리즘 — DP 점화식 복습 (LIS, 배낭)
+tags=["Text", "Notebook", "Handwriting"]
+image=<note.jpg>
+```
+```json
+201 Created
+{"id": 3, "date": "2026-12-05", "content": "• 알고리즘 — DP 점화식 복습 (LIS, 배낭)",
+ "image": "http://127.0.0.1:8000/media/notes/1/c09ebe81c09441c8ac006a2f82e05ca2.jpg",
+ "tags": ["Text", "Notebook", "Handwriting"],
+ "created_at": "2026-12-05T21:00:00.120000+09:00", "updated_at": "2026-12-05T21:00:00.120000+09:00"}
+```
+- 수정: `PATCH /api/notes/3/` 에 바꿀 필드만. 새 `image` 를 보내면 교체(옛 파일 삭제), `remove_image=true` 면 사진 삭제
+- 검증 (400): 같은 날짜 중복 `{"date": [...]}` · 태그는 문자열 목록, 최대 10개 · 40자 이하 (앞뒤 공백 · 빈 값 · 중복은 정리) · 사진은 이미지 파일 5MB 이하
+- 사진 파일 이름은 무작위(`notes/<user id>/<uuid>.jpg`) — 원래 파일 이름 · 날짜가 URL 에 드러나지 않음
 
 ## 응답 예시 (목표) — `/api/stats/daily/` + 목표 (S3 이후)
 ```json

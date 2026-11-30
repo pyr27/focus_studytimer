@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timedelta
 
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework import status
@@ -23,6 +24,7 @@ class StudyAPITestBase(APITestCase):
         cls.other = User.objects.create_user('other', password='pw-other-12345')
 
     def setUp(self):
+        cache.clear()  # 집계 캐시가 테스트 사이에 남지 않게
         self.auth(self.me)
 
     def auth(self, user):
@@ -149,6 +151,17 @@ class EventTest(StudyAPITestBase):
         self.client.post('/api/events/', {'type': 'present_start', 'at': timezone.now().isoformat(),
                                           'session_uuid': str(theirs.client_uuid)}, format='json')
         self.assertIsNone(FocusEvent.objects.get().session)
+
+    def test_resent_event_is_not_duplicated(self):
+        """E4 오프라인 큐 재전송: 같은 (session_uuid, type, at) 은 1건만, 두 번째는 200 + 같은 id."""
+        body = {'type': 'present_start', 'at': timezone.now().isoformat(), 'session_uuid': str(uuid.uuid4())}
+        first = self.client.post('/api/events/', body, format='json')
+        again = self.client.post('/api/events/', body, format='json')
+        self.assertEqual((first.status_code, again.status_code), (status.HTTP_201_CREATED, status.HTTP_200_OK))
+        self.assertEqual(first.data['id'], again.data['id'])
+        self.assertEqual(FocusEvent.objects.count(), 1)
+        self.auth(self.other)  # 다른 사용자는 별개
+        self.assertEqual(self.client.post('/api/events/', body, format='json').status_code, status.HTTP_201_CREATED)
 
     def test_invalid_type_400(self):
         res = self.client.post('/api/events/', {'type': 'sleep', 'at': timezone.now().isoformat()}, format='json')

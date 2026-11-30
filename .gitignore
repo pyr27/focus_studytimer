@@ -8,6 +8,7 @@ htmlcov/
 # django
 server/db.sqlite3
 server/media/images/
+server/media/notes/
 # edge
 edge/runs/
 edge/faces/

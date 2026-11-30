@@ -239,7 +239,7 @@ class SessionReporter:
     distracted_start → POST /api/events/ distracted_start
     distracted_end   → POST /api/events/ distracted_end
     session_end      → POST /api/events/ present_end + POST /api/sessions/ (client_uuid 포함)
-    전송 실패는 ApiClient 가 경고만 하고 넘어간다.
+    전송은 ApiClient 의 오프라인 큐(E4)를 거친다 → 서버가 꺼져 있어도 나중에 자동 재전송.
     """
 
     def __init__(self, client):

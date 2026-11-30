@@ -134,7 +134,7 @@ class NoPostRequestOnWireTest(unittest.TestCase):
                                      request=mock.Mock(return_value=mock.Mock(status_code=201)),
                                      RequestException=Exception)
         with env(), mock.patch.object(api_client, 'requests', fake), redirect_stdout(io.StringIO()):
-            client = api_client.ApiClient(host='http://srv', background=False)
+            client = api_client.ApiClient(host='http://srv', background=False, queue_path=':memory:')
             pd = object.__new__(presence.PresenceDetection)
             pd.client, pd.reporter, pd.upload_posts = client, presence.SessionReporter(client), api_client.upload_posts_enabled()
             cd = changedetection.ChangeDetection(NAMES, client)
