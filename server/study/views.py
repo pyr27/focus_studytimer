@@ -82,6 +82,19 @@ class FocusEventViewSet(OwnedViewSet):
     serializer_class = FocusEventSerializer
     date_field = 'at'
 
+    def create(self, request, *args, **kwargs):
+        """Edge 오프라인 큐(E4)가 응답을 못 받고 다시 보낸 경우: 같은 (session_uuid, type, at) 면 기존 1건을 200 으로."""
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        if d.get('session_uuid'):
+            found = FocusEvent.objects.filter(user=request.user, session_uuid=d['session_uuid'], type=d['type'],
+                                              at=d['at']).first()
+            if found is not None:
+                return Response(self.get_serializer(found).data, status=status.HTTP_200_OK)
+        self.perform_create(serializer)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
+
     def perform_create(self, serializer):
         uuid = serializer.validated_data.get('session_uuid')
         session = StudySession.objects.filter(user=self.request.user, client_uuid=uuid).first() if uuid else None
