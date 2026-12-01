@@ -31,6 +31,9 @@ class RecordsTestBase(TestCase):
         cls.today = timezone.localdate()
         cls.yesterday = cls.today - timedelta(days=1)
 
+    def setUp(self):
+        self.client.login(username='me', password='pw-me-12345')
+
     def session(self, user, start, focus, distracted=0):
         return StudySession.objects.create(user=user, started_at=start, ended_at=start + timedelta(seconds=focus + distracted),
                                            present_sec=focus + distracted, distracted_sec=distracted,
@@ -54,7 +57,7 @@ class DayFocusTest(RecordsTestBase):
         self.assertNotIn('그날 순공 2시간', html)
 
     def test_no_session_that_day(self):
-        self.post(self.other, '측정 없는 날', self.yesterday)
+        self.post(self.me, '측정 없는 날', self.yesterday)
         self.assertContains(self.client.get('/records/'), '그날 측정 없음')
 
     def test_map_matches_daily_summary(self):
@@ -70,8 +73,8 @@ class DayFocusTest(RecordsTestBase):
 
     def test_list_query_count_does_not_grow_per_card(self):
         for i in range(6):
-            self.post(self.me if i % 2 else self.other, f'기록 {i}', self.today - timedelta(days=i))
-        with self.assertNumQueries(3):  # 글 수 · 글(+작성자) · 순공 집계 각 1번 (비로그인)
+            self.post(self.me, f'기록 {i}', self.today - timedelta(days=i))
+        with self.assertNumQueries(5):  # 세션 · 사용자 · 글 수 · 글(+작성자) · 순공 집계 각 1번
             self.client.get('/records/')
 
     def test_pagination_keeps_search(self):
@@ -88,11 +91,13 @@ class DayFocusTest(RecordsTestBase):
 
 class RecordsPagesTest(RecordsTestBase):
     def test_empty_state(self):
+        self.post(self.other, '남의 글은 안 보임', self.today)
         res = self.client.get('/records/')
         self.assertContains(res, '첫 스터디 기록을 남겨 보세요')
-        self.assertContains(res, '로그인하고 기록 쓰기')
-        self.client.login(username='me', password='pw-me-12345')
-        self.assertContains(self.client.get('/records/'), 'href="/post/new/"')
+        self.assertContains(res, 'href="/post/new/"')
+        self.assertNotContains(res, '남의 글은 안 보임')
+        self.client.logout()
+        self.assertRedirects(self.client.get('/records/'), '/accounts/login/?next=/records/')
 
     def test_card_parts(self):
         self.post(self.me, '알고리즘 정리', self.today, text='가' * 200)
@@ -104,7 +109,7 @@ class RecordsPagesTest(RecordsTestBase):
 
     def test_search_still_works(self):
         self.post(self.me, '파이썬', self.today, text='리스트')
-        self.post(self.other, '자바', self.today, text='배열')
+        self.post(self.me, '자바', self.today, text='배열')
         res = self.client.get('/records/', {'q': '리스트'})
         self.assertContains(res, '파이썬')
         self.assertNotContains(res, '자바')
@@ -138,13 +143,14 @@ class RecordsPagesTest(RecordsTestBase):
 class UnifiedStyleTest(RecordsTestBase):
     def pages(self):
         post = self.post(self.me, '스타일', self.today)
-        anon = ['/', '/records/', f'/post/{post.pk}/', '/accounts/login/', '/signup/']
+        anon = ['/', '/accounts/login/', '/signup/']
         auth = ['/records/', f'/post/{post.pk}/', '/post/new/', f'/post/{post.pk}/edit/', f'/post/{post.pk}/delete/',
                 '/dashboard/']
         return anon, auth
 
     def test_all_pages_indigo_without_old_blog(self):
         anon, auth = self.pages()
+        self.client.logout()
         for url in anon:
             self.check(url)
         self.client.login(username='me', password='pw-me-12345')

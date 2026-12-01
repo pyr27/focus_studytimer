@@ -1,10 +1,9 @@
 from blog.models import Post
-from django.contrib.auth.models import User
 from rest_framework import serializers
 
 class PostSerializer(serializers.ModelSerializer):
-    # 토큰 인증된 요청(YOLO Edge Client)은 author를 생략해도 서버가 요청 사용자로 채움
-    author = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), required=False)
+    # 작성자는 항상 Token 사용자 (IntruderImage.perform_create). 응답에는 예전처럼 id 를 보여 주고 입력은 무시
+    author = serializers.PrimaryKeyRelatedField(read_only=True)
     author_name = serializers.CharField(source='author.username', read_only=True)
 
     class Meta:

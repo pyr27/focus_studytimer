@@ -69,6 +69,7 @@ class BlogMovedTest(TestCase):
         cls.post = Post.objects.create(author=cls.me, title='블로그 글', text='본문', published_date=timezone.now())
 
     def test_records_list_and_old_blog_redirect(self):
+        self.client.login(username='me', password='pw-me-12345')
         self.assertEqual('/records/', reverse('post_list'))
         self.assertRedirects(self.client.get('/blog/?q=x'), '/records/?q=x')
         res = self.client.get('/records/')

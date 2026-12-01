@@ -5,7 +5,7 @@ Base: `https://pyr.pythonanywhere.com` · 인증: `Authorization: Token <token>`
 | Method | Path | 설명 | 권한 |
 |---|---|---|---|
 | POST | `/api-token-auth/` | username/password → token | - |
-| GET/POST/PUT/PATCH/DELETE | `/api_root/Post/` | 게시글 = 웹 '스터디 기록' · 앱 '기록' 탭 (기존, 이름만 변경) | ⚠ 현재 권한 검사 없음 — 인증 없이도 목록 · 생성(author 지정 시) · 수정 · 삭제 가능. Token 이 있으면 작성자 자동 지정 |
+| GET/POST/PUT/PATCH/DELETE | `/api_root/Post/` | 게시글 = 웹 '스터디 기록' · 앱 '기록' 탭 · Edge `UPLOAD_POSTS` 게시 (응답 형식 예전 그대로) | **Token 필수**, 본인 글만 조회 · 수정 · 삭제 (다른 사람 글은 404), 작성자 = Token 사용자 (본문의 `author` 는 무시) |
 | POST | `/api/sessions/` | 세션 생성 `{client_uuid, started_at, ended_at, present_sec, distracted_sec}` (멱등) ✅ | owner |
 | GET | `/api/sessions/?date=YYYY-MM-DD` · `/api/sessions/{id}/` | 내 세션 목록 / 1건 ✅ | owner |
 | POST | `/api/events/` | 상태 전이 이벤트 `{type, at, session_uuid?}` ✅ | owner |

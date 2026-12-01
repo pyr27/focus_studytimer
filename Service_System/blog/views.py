@@ -1,7 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -10,8 +9,8 @@ from django.utils import timezone
 from .models import Post, Profile
 from .forms import PostForm, SignupForm
 from rest_framework import viewsets
-from rest_framework.authentication import SessionAuthentication, TokenAuthentication
-from rest_framework.exceptions import ValidationError
+from rest_framework.authentication import TokenAuthentication
+from rest_framework.permissions import IsAuthenticated
 from .serializers import PostSerializer
 from study.stats import daily_focus_map
 
@@ -46,31 +45,29 @@ def default_title(day=None):
     return f'{day.month}월 {day.day}일 공부 기록'
 
 
-def can_manage(user, post):
-    # 게시자 본인 또는 관리자만 수정/삭제 가능
-    return user.is_authenticated and (user == post.author or user.is_staff)
+def own_post_or_404(request, pk):
+    """스터디 기록은 본인 글만: 다른 사람 글(관리자 포함)은 있어도 404 — 존재 여부도 알 수 없게."""
+    return get_object_or_404(Post, pk=pk, author=request.user)
 
 
+@login_required
 def post_list(request):
+    """내 스터디 기록만 (로그인 필수). 검색도 내 글 안에서."""
     posts = Post.objects.filter(
-        published_date__lte=timezone.now()
+        author=request.user, published_date__lte=timezone.now()
     ).select_related('author').order_by('-published_date')
 
     q = request.GET.get('q', '').strip()
     if q:
-        posts = posts.filter(
-            Q(title__icontains=q) | Q(text__icontains=q) | Q(author__username__icontains=q)
-        )
+        posts = posts.filter(Q(title__icontains=q) | Q(text__icontains=q))
     page = Paginator(posts, PAGE_SIZE).get_page(request.GET.get('page'))
     return render(request, 'blog/post_list.html', {
         'posts': attach_day_focus(page.object_list), 'page': page, 'total': page.paginator.count, 'q': q})
 
+@login_required
 def post_detail(request, pk):
-    post = attach_day_focus([get_object_or_404(Post, pk=pk)])[0]
-    return render(request, 'blog/post_detail.html', {
-        'post': post,
-        'can_manage': can_manage(request.user, post),
-    })
+    post = attach_day_focus([own_post_or_404(request, pk)])[0]
+    return render(request, 'blog/post_detail.html', {'post': post, 'can_manage': True})
 
 @login_required
 def post_new(request):
@@ -88,13 +85,11 @@ def post_new(request):
 
 @login_required
 def post_edit(request, pk):
-    post = get_object_or_404(Post, pk=pk)
-    if not can_manage(request.user, post):
-        raise PermissionDenied
+    post = own_post_or_404(request, pk)
     if request.method == "POST":
         form = PostForm(request.POST, request.FILES, instance=post)
         if form.is_valid():
-            form.save()  # 관리자가 수정해도 원래 게시자는 유지
+            form.save()
             return redirect('post_detail', pk=post.pk)
     else:
         form = PostForm(instance=post)
@@ -103,9 +98,7 @@ def post_edit(request, pk):
 
 @login_required
 def post_delete(request, pk):
-    post = get_object_or_404(Post, pk=pk)
-    if not can_manage(request.user, post):
-        raise PermissionDenied
+    post = own_post_or_404(request, pk)
     if request.method == "POST":
         post.delete()
         return redirect('post_list')
@@ -134,10 +127,12 @@ def js_test(request):
     return render(request, 'blog/js_test.html', {})
 
 class IntruderImage(viewsets.ModelViewSet):
-    queryset = Post.objects.all()
+    """/api_root/Post/ — 스터디 기록 API (Edge UPLOAD_POSTS 게시 · 앱 기록 탭). 이름 · 주소 · 응답 형식은 예전 그대로.
+    Token 필수, 본인 글만 조회 · 수정 · 삭제 (다른 사람 글은 404), 작성자는 항상 요청한 사용자."""
+    queryset = Post.objects.all()  # 라우터 이름용. 실제 조회는 get_queryset (본인 글만)
     serializer_class = PostSerializer
-    # YOLO Edge Client는 /api-token-auth/ 로 받은 토큰(Authorization: Token ...)으로 인증
-    authentication_classes = [TokenAuthentication, SessionAuthentication]
+    authentication_classes = [TokenAuthentication]  # /api-token-auth/ 로 받은 Token (Edge · 앱)
+    permission_classes = [IsAuthenticated]
 
     def get_view_name(self):
         """API 화면(/api_root/Post/) 제목: 'Study Record List' · 'Study Record Instance'.
@@ -145,10 +140,8 @@ class IntruderImage(viewsets.ModelViewSet):
         suffix = getattr(self, 'suffix', None)
         return f'Study Record {suffix}' if suffix else 'Study Record'
 
+    def get_queryset(self):
+        return Post.objects.filter(author=self.request.user).select_related('author')
+
     def perform_create(self, serializer):
-        if self.request.user.is_authenticated:
-            serializer.save(author=self.request.user)  # 토큰/세션 사용자를 게시자로 지정
-        elif 'author' in serializer.validated_data:
-            serializer.save()  # 기존 Android 클라이언트처럼 author id를 직접 보낸 경우
-        else:
-            raise ValidationError({'author': '인증 토큰 또는 author 값이 필요합니다.'})
+        serializer.save(author=self.request.user)  # 본문에 author 를 보내도 무시 (다른 사람 이름으로 쓰기 방지)
