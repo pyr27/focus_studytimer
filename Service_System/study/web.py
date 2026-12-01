@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from . import friends
+from .ranking import PERIODS, ranking
 from .models import StudySession
 from .stats import daily_summary, live_status, set_enabled
 
@@ -132,3 +133,17 @@ def friend_invite(request, token):
         'invite': invite, 'error': error,
         'mine': invite is not None and invite.inviter_id == request.user.pk,
         'already': invite is not None and friends.relation(request.user, invite.inviter) == 'friends'})
+
+
+# ---------------------------------------------------------------------- 친구 랭킹 (#21)
+@login_required
+def ranking_page(request):
+    period = request.GET.get('period', 'day')
+    if period not in PERIODS:
+        period = 'day'
+    data, _ = ranking(request.user, period)
+    top = max((e['focus_sec'] for e in data['entries']), default=0)
+    for e in data['entries']:
+        e['bar'] = round(e['focus_sec'] / top * 100, 1) if top else 0
+    return render(request, 'study/ranking.html', {'data': data, 'period': period, 'has_friends': data['total'] > 1,
+                                                  'start': date_cls.fromisoformat(data['start'])})

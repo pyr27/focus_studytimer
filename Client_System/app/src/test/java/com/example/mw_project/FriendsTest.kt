@@ -51,3 +51,21 @@ class FriendsTest {
         assertTrue(detailError(500, "<html>") is ApiError.Http)
     }
 }
+
+/** 랭킹 응답 파싱 (Service_System/study/ranking.py) */
+class RankingTest {
+    @Test
+    fun parse() {
+        val r = com.example.mw_project.data.parseRanking("""{"period": "week", "start": "2026-11-30", "end": "2026-12-02",
+            "my_rank": 2, "total": 3, "entries": [
+            {"rank": 1, "display_name": "ann", "focus_sec": 7200.0, "me": false},
+            {"rank": 2, "display_name": "me", "focus_sec": 3600, "me": true},
+            {"rank": 2, "display_name": "bob", "focus_sec": 3600, "me": false}]}""")
+        assertEquals("week", r.period)
+        assertEquals(2, r.myRank)
+        assertEquals(listOf("ann", "me", "bob"), r.entries.map { it.displayName })
+        assertEquals(listOf(1, 2, 2), r.entries.map { it.rank })
+        assertTrue(r.entries[1].me)
+        assertEquals(7200.0, r.entries[0].focusSec, 0.001)
+    }
+}

@@ -17,6 +17,7 @@ urlpatterns = [
     path('api/', include('study.urls')),  # 세션 · 이벤트 · 집계 (Token 필수)
     path('dashboard/', study_web.dashboard, name='dashboard'),  # 웹 대시보드 (세션 로그인)
     path('dashboard/control/', study_web.control_toggle, name='dashboard-control'),  # 측정 시작/종료 버튼
+    path('ranking/', study_web.ranking_page, name='ranking'),  # 친구 랭킹 (#21)
     path('friends/', study_web.friends_page, name='friends'),  # 친구 (S4)
     path('friends/invite/<str:token>/', study_web.friend_invite, name='friend-invite'),  # 초대 링크
     path('friends/<str:action>/', study_web.friends_action, name='friends-action'),

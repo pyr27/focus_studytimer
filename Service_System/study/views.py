@@ -14,6 +14,7 @@ from .models import FocusEvent, StudyNote, StudySession
 from .models import MeasureState
 from .serializers import (ControlSerializer, FocusEventSerializer, StatusReportSerializer, StudyNoteSerializer,
                           StudySessionSerializer)
+from .ranking import PERIODS, ranking
 from .stats import cached_stats, daily_summary, live_status, monthly_summary, parse_month, set_enabled
 
 # Token 이 첫 번째여야 비인증 응답이 403 이 아닌 401 (WWW-Authenticate: Token)
@@ -155,6 +156,18 @@ def monthly_stats(request):
     except ValueError:
         raise ValidationError({'month': 'YYYY-MM 형식이어야 합니다.'})
     data, hit = cached_stats(request.user, f'monthly:{first:%Y-%m}', lambda: monthly_summary(request.user, first))
+    return Response(data, headers={'X-Cache': hit})
+
+
+@api_view(['GET'])
+@authentication_classes(AUTH)
+@permission_classes([IsAuthenticated])
+def ranking_view(request):
+    """?period=day|week (기본 day) — 나 + 수락된 친구만, 표시 이름 · 순공 초 · 순위. 60초 캐시 (X-Cache)."""
+    period = request.query_params.get('period', 'day')
+    if period not in PERIODS:
+        raise ValidationError({'period': 'day 또는 week 이어야 합니다.'})
+    data, hit = ranking(request.user, period)
     return Response(data, headers={'X-Cache': hit})
 
 
