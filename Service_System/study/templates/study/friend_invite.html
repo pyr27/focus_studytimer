@@ -1,0 +1,27 @@
+{% extends 'study/focus_base.html' %}
+
+{% block title %}친구 초대 · Focus{% endblock %}
+{% block tab_friends %}on{% endblock %}
+
+{% block content %}
+<div class="card narrow">
+  <h2>친구 초대</h2>
+  {% if error %}
+    <div class="msg error" role="alert">{{ error }}</div>
+    <a class="btn" href="{% url 'friends' %}">친구 화면으로</a>
+  {% elif mine %}
+    <p class="lead">내가 만든 초대 링크예요. 친구에게 보내 주세요.</p>
+    <a class="btn" href="{% url 'friends' %}">친구 화면으로</a>
+  {% elif already %}
+    <p class="lead"><strong>{{ invite.inviter.username }}</strong> 님과는 이미 친구예요.</p>
+    <a class="btn" href="{% url 'friends' %}">친구 화면으로</a>
+  {% else %}
+    <p class="lead"><strong>{{ invite.inviter.username }}</strong> 님이 친구 초대를 보냈어요.<br>
+      수락하면 서로의 오늘 · 이번 주 순공시간 랭킹을 볼 수 있어요.</p>
+    <form method="post" style="display:flex;gap:8px">{% csrf_token %}
+      <button class="btn" type="submit" name="decision" value="decline" style="flex:1">다음에</button>
+      <button class="btn solid" type="submit" name="decision" value="accept" style="flex:1">수락</button>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

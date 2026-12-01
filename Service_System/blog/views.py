@@ -6,6 +6,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from .models import Post, Profile
 from .forms import PostForm, SignupForm
 from rest_framework import viewsets
@@ -104,6 +105,13 @@ def post_delete(request, pk):
         return redirect('post_list')
     return render(request, 'blog/post_confirm_delete.html', {'post': post})
 
+def safe_next(request):
+    """가입 뒤 돌아갈 주소 (친구 초대 링크 등). 다른 사이트 주소면 무시."""
+    nxt = request.POST.get('next') or request.GET.get('next') or ''
+    ok = url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure())
+    return nxt if ok else ''
+
+
 def signup(request):
     if request.method == "POST":
         form = SignupForm(request.POST)
@@ -118,10 +126,10 @@ def signup(request):
             else:
                 login(request, user, backend='django.contrib.auth.backends.ModelBackend')
                 messages.success(request, f'{user.username} 님, 가입을 환영해요! PC 에서 Edge 를 켜고 측정을 시작해 보세요.')
-                return redirect('dashboard')
+                return redirect(safe_next(request) or 'dashboard')
     else:
         form = SignupForm()
-    return render(request, 'registration/signup.html', {'form': form})
+    return render(request, 'registration/signup.html', {'form': form, 'next': safe_next(request)})
 
 def js_test(request):
     return render(request, 'blog/js_test.html', {})

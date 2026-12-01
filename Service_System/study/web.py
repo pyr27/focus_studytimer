@@ -1,11 +1,15 @@
 """웹 대시보드 (Django 템플릿, 세션 로그인). API 와 같은 집계(stats.daily_summary)를 쓴다."""
 from datetime import date as date_cls
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.http import Http404
+from django.urls import reverse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from . import friends
 from .models import StudySession
 from .stats import daily_summary, live_status, set_enabled
 
@@ -50,3 +54,81 @@ def control_toggle(request):
     """대시보드의 측정 시작/종료 버튼 (CSRF 보호 폼). API PUT /api/control/ 과 같은 값을 바꾼다."""
     set_enabled(request.user, request.POST.get('enabled') == '1')
     return redirect('dashboard')
+
+
+# ---------------------------------------------------------------------- 친구 (S4)
+FRIEND_ACTIONS = {'phone', 'search', 'request', 'invite'}   # /friends/<action>/
+FRIEND_ITEM_ACTIONS = {'accept', 'reject', 'remove'}        # /friends/<id>/<action>/
+
+
+@login_required
+def friends_page(request):
+    """친구 화면: 내 번호 · 번호로 찾기 · 받은 요청 · 보낸 요청 · 친구 목록 · 초대 링크.
+    찾기 결과와 만든 초대 링크는 POST 뒤 세션에 한 번만 담아 보여 준다 (새로고침해도 다시 찾지 않음)."""
+    data = friends.overview(request.user)
+    return render(request, 'study/friends.html', dict(
+        data, searches_left=friends.searches_left(request.user), search_limit=friends.SEARCH_LIMIT,
+        result=request.session.pop('friend_search', None), invite=request.session.pop('friend_invite', None),
+        invite_days=friends.INVITE_TTL.days))
+
+
+@login_required
+@require_POST
+def friends_action(request, action, pk=None):
+    if action not in (FRIEND_ACTIONS if pk is None else FRIEND_ITEM_ACTIONS):
+        raise Http404
+    user, post = request.user, request.POST
+    try:
+        if action == 'phone':
+            friends.set_my_phone(user, post.get('phone', ''))
+            messages.success(request, '내 전화번호를 저장했어요.')
+        elif action == 'search':
+            result = friends.search_by_phone(user, post.get('phone', ''))
+            request.session['friend_search'] = result
+        elif action == 'request':
+            f = friends.send_request(user, post.get('target', ''))
+            name = friends.display_name(f.other(user))
+            messages.success(request, f'{name} 님과 친구가 되었어요.' if f.status == f.ACCEPTED
+                             else f'{name} 님에게 친구 요청을 보냈어요.')
+        elif action == 'accept':
+            f = friends.accept(user, pk)
+            messages.success(request, f'{friends.display_name(f.other(user))} 님과 친구가 되었어요.')
+        elif action == 'reject':
+            friends.reject(user, pk)
+            messages.success(request, '요청을 거절했어요.')
+        elif action == 'remove':
+            friends.remove(user, pk)
+            messages.success(request, '삭제했어요.')
+        elif action == 'invite':
+            invite = friends.create_invite(user)
+            request.session['friend_invite'] = {
+                'url': request.build_absolute_uri(reverse('friend-invite', args=[invite.token])),
+                'expires_at': timezone.localtime(invite.expires_at).strftime('%m월 %d일 %H:%M')}
+    except friends.FriendError as e:
+        messages.error(request, e.message)
+    return redirect('friends')
+
+
+@login_required
+def friend_invite(request, token):
+    """초대 링크로 들어온 화면 (비로그인이면 로그인 · 가입 뒤 다시 여기로). [수락]하면 바로 친구."""
+    error, invite = None, None
+    try:
+        invite = friends.get_invite(token)
+    except friends.FriendError as e:
+        error = e.message
+    if request.method == 'POST' and invite is not None:
+        if request.POST.get('decision') == 'accept':
+            try:
+                f = friends.accept_invite(request.user, token)
+                messages.success(request, f'{friends.display_name(f.other(request.user))} 님과 친구가 되었어요.')
+                return redirect('friends')
+            except friends.FriendError as e:
+                error = e.message
+        else:
+            messages.info(request, '초대를 받지 않았어요.')
+            return redirect('friends')
+    return render(request, 'study/friend_invite.html', {
+        'invite': invite, 'error': error,
+        'mine': invite is not None and invite.inviter_id == request.user.pk,
+        'already': invite is not None and friends.relation(request.user, invite.inviter) == 'friends'})

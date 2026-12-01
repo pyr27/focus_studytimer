@@ -113,3 +113,52 @@ class StudyNote(models.Model):
 
     def __str__(self):
         return f'{self.user} {self.date} {self.content[:20]}'
+
+
+# ---------------------------------------------------------------------- 친구 (S4, 랭킹 #21 의 전제)
+class Friendship(models.Model):
+    """친구 요청 1건. requester → recipient 로 보내고 recipient 가 수락하면 status=accepted (양쪽 모두 친구).
+    거절 · 삭제 · 요청 취소는 행을 지운다 (다시 요청할 수 있게). 두 사람 사이에는 방향과 관계없이 1행만 둔다."""
+    PENDING, ACCEPTED = 'pending', 'accepted'
+    STATUS_CHOICES = [(PENDING, '요청 중'), (ACCEPTED, '친구')]
+
+    requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='friend_requests_sent')
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                  related_name='friend_requests_received')
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING)
+    via_invite = models.BooleanField(default=False)  # 초대 링크로 맺어진 관계
+    created_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['requester', 'recipient'], name='unique_friendship_pair'),
+            models.CheckConstraint(condition=~models.Q(requester=models.F('recipient')), name='no_self_friendship'),
+        ]
+        indexes = [models.Index(fields=['recipient', 'status']), models.Index(fields=['requester', 'status'])]
+
+    def __str__(self):
+        return f'{self.requester} → {self.recipient} ({self.status})'
+
+    def other(self, user):
+        return self.recipient if self.requester_id == user.pk else self.requester
+
+
+class FriendInvite(models.Model):
+    """초대 링크. token 은 추측할 수 없는 무작위 값, expires_at 이 지나면 무효, 한 번 수락되면 끝 (used_by)."""
+    token = models.CharField(max_length=64, unique=True)
+    inviter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='friend_invites')
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name='+')
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f'{self.inviter} 초대 (~{self.expires_at:%Y-%m-%d %H:%M})'
+
+
+class PhoneSearch(models.Model):
+    """전화번호로 친구 찾기 시도 기록 — 사용자별 요청 횟수 제한 (번호를 대입해 찾아내지 못하게). 번호 자체는 저장하지 않는다."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
+    at = models.DateTimeField(auto_now_add=True, db_index=True)

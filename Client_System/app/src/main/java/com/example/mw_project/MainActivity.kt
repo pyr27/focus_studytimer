@@ -28,6 +28,8 @@ import com.example.mw_project.calendar.CalendarState
 import com.example.mw_project.calendar.calendarSubtitle
 import com.example.mw_project.note.NoteCard
 import com.example.mw_project.note.NoteEditorDialog
+import com.example.mw_project.friends.FriendsScreen
+import com.example.mw_project.friends.FriendsState
 import com.example.mw_project.data.API_BASE_URL
 import com.example.mw_project.data.AuthSession
 import com.example.mw_project.data.FocusApi
@@ -105,13 +107,14 @@ fun FocusApp(store: TokenStore, api: FocusApi) {
     }
 }
 
-enum class Tab(val label: String) { HOME("홈"), CALENDAR("달력"), BLOG("기록") }  // BLOG = 스터디 기록 (웹 /records/ 와 같은 글)
+enum class Tab(val label: String) { HOME("홈"), CALENDAR("달력"), FRIENDS("친구"), BLOG("기록") }  // BLOG = 스터디 기록 (웹 /records/ 와 같은 글)
 
 @Composable
 fun MainShell(session: AuthSession, api: FocusApi) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     val homeState = remember(session.token) { HomeState() }  // 탭을 오가도 홈 데이터 유지
     val calendarState = remember(session.token) { CalendarState(todayString()) }
+    val friendsState = remember(session.token) { FriendsState() }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(FocusBg).systemBarsPadding()) {
         when (tab) {
@@ -130,12 +133,17 @@ fun MainShell(session: AuthSession, api: FocusApi) {
                 onRefresh = { scope.launch { calendarState.load(api) } },
                 refreshing = calendarState.loading,
             )
+            Tab.FRIENDS -> ScreenHeader(
+                title = "친구", subtitle = "${session.username} 님", onLogout = api::logout,
+                onRefresh = { scope.launch { friendsState.load(api) } }, refreshing = friendsState.loading,
+            )
             Tab.BLOG -> ScreenHeader(title = "스터디 기록", subtitle = "${session.username} 님", onLogout = api::logout)
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
                 Tab.HOME -> HomeScreen(api, homeState)
                 Tab.CALENDAR -> CalendarWithNotes(api, calendarState)
+                Tab.FRIENDS -> FriendsScreen(api, friendsState)
                 Tab.BLOG -> PhotoBlogScreen(api.http)
             }
         }

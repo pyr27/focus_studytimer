@@ -19,6 +19,6 @@
     <input type="hidden" name="next" value="{{ next }}">
     <button type="submit" class="btn solid lg full">로그인</button>
   </form>
-  <p class="hint signup-hint">계정이 없으신가요? <a href="{% url 'signup' %}">회원가입</a></p>
+  <p class="hint signup-hint">계정이 없으신가요? <a href="{% url 'signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">회원가입</a></p>
 </div>
 {% endblock %}
