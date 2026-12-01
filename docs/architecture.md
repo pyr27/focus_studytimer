@@ -43,6 +43,11 @@ Edge  (5초마다)  ── PUT /api/status/ {state, present_sec…} ─▶ 서�
 | edge | `changedetection.py` | 미등록 인원 침입 게시 | ✔ |
 | server | `blog/` | Post — 웹 '스터디 기록' (`/records/` 카드 목록, 그날 순공 표시), 회원가입 · 인증 (기존 블로그를 이름 · 화면만 변경, 모델 · API 그대로) | ✔ |
 | server | `study/` | Session/Event/Note/Goal/Badge/Friendship, 집계·랭킹 API (신규 앱) | |
+| server | `study/friends.py` · `friends_api.py` | 친구 (S4): 전화번호 찾기(정확히 일치 · 표시 이름만 · 1시간 10번) · 요청/수락/거절/삭제 · 초대 링크(3일 · 1회), 웹 `/friends/` | |
+| server | `study/ranking.py` | 친구 랭킹 (#21): 나 + 수락된 친구, 오늘 / 이번 주, 캐시 키에 참가자 · 집계 세대 | |
+| server | `study/goals.py` | 일일 목표 · 달성률 · 뱃지 판정 (#20), 세션 저장 신호에서 판정 | |
+| server | `study/management/commands/seed_demo.py` | 데모 계정 · 세션 · 친구 · 목표 | |
+| android | `friends/` | 랭킹 탭 (오늘 / 이번 주) · 친구 탭 (찾기 · 요청 · 초대 링크 복사/보내기 · 내 번호) | |
 | android | `MainActivity.kt` → 패키지 분리 | `auth/ home/ calendar/ ranking/ note/` (신규) | ML Kit 부분 ✔ |
 | android | `note/` · `ml/` | 오늘의 메모 작성 · 수정 (C5): 달력에서 날짜 → 메모 카드 → 편집 화면, 사진 첨부 시 `ml/ImageLabels.kt`(기록 탭과 공용 ML Kit 라벨링, 기기 안에서 분석) → 상위 라벨 5개를 태그로, `/api/notes/` multipart 업로드 (긴 변 1600px JPEG 로 줄여서) | ML Kit 부분 ✔ |
 | android | `calendar/` | 달력 히트맵 (C3): `GET /api/stats/monthly/` 로 월 달력, 순공부시간 4단계 색(1h 미만 · 1–2h · 2–4h · 4h 이상, 목업 그린 톤), 날짜 → `GET /api/sessions/?date=` 세션 목록, ‹ › 이전 · 다음 달 | |
@@ -52,15 +57,21 @@ Edge  (5초마다)  ── PUT /api/status/ {state, present_sec…} ─▶ 서�
 StudySession(user, started_at, ended_at, present_sec, distracted_sec, focus_sec, source='edge', client_uuid unique)
 FocusEvent(user, session?, type[present_start|present_end|distracted_start|distracted_end|pause|resume], at, snapshot?)
 StudyNote(user, date, content, image?, tags[])   # (user, date) 유일, tags = ML Kit 라벨 (S5)
-Goal(user, period[day|week|month], target_sec, active)
-Badge(user, code, earned_at, meta)        # daily_goal, streak_3, streak_7, week_goal, first_10h ...
-Friendship(from_user, to_user, status[pending|accepted], created_at)
+DailyGoal(user, date, goal_sec)            # 그날부터 적용 (이력), 0 = 목표 없음 (#20)
+Badge(user, code, earned_at)               # first_session · streak3 · total10h, (user, code) 유일 (#20)
+Friendship(requester, recipient, status[pending|accepted], via_invite, accepted_at)   # 두 사람 사이 1행 (S4)
+FriendInvite(token unique, inviter, expires_at, used_by?, used_at?)                    # 3일 · 1회 (S4)
+PhoneSearch(user, at)                      # 전화번호 찾기 횟수 제한용 (번호는 저장 안 함)
+blog.Profile(user, phone unique)           # 숫자만, 본인 외 비노출
 ```
 `client_uuid` 로 오프라인 큐 재전송 시 중복 생성 방지 (멱등 POST).
 
 ## 비기능
-- 보안: 모든 쓰기 API Token 필수, 소유자 외 404, 이미지 업로드 크기/형식 검증
-- 성능 (S2): 일/월 집계 API LocMemCache 60s (`X-Cache: HIT|MISS`), 사용자별 세대 번호 키 → 세션 저장 · 삭제 시그널(`study/signals.py`)이 그 사용자 캐시만 무효화. 랭킹 30req/min 스로틀(예정)
+- 보안: 모든 쓰기 API Token 필수, 소유자 외 404, 이미지 업로드 크기/형식 검증.
+  스터디 기록(`/records/` · `/api_root/Post/`)은 로그인 · Token 필수, 본인 글만 (다른 사람 글은 관리자라도 404).
+  회원가입은 승인 없이 바로 사용, 전화번호는 본인 외 비노출 (친구 찾기는 정확히 일치 · 표시 이름만 · 1시간 10번).
+  랭킹 · 친구 응답에는 사용자 id · 전화번호가 없고 표시 이름(아이디)만
+- 성능 (S2): 일/월 집계 API LocMemCache 60s (`X-Cache: HIT|MISS`), 사용자별 세대 번호 키 → 세션 저장 · 삭제 시그널(`study/signals.py`)이 그 사용자 캐시만 무효화. 친구 랭킹도 같은 캐시 (키 = 참가자 + 각자 세대 → 친구 새 세션 · 친구 끊기 즉시 반영)
 - 오프라인 (E4): Edge 는 세션 · 이벤트를 먼저 `Edge_System/queue.sqlite3` 에 저장하고 보낸 뒤 지운다.
   서버 불통 · 5xx 면 남겨 두고 2 → 4 → 8 … 최대 300초 간격으로 재전송, 프로그램을 다시 켜도 남은 것부터 전송.
   중복 방지: 큐는 같은 세션(`client_uuid`)을 한 번만 저장, 서버는 같은 `client_uuid` 세션 · 같은 (`session_uuid`, `type`, `at`) 이벤트를 기존 건(200)으로 반환.
