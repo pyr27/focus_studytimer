@@ -134,6 +134,12 @@ class IntruderImage(viewsets.ModelViewSet):
     # YOLO Edge Client는 /api-token-auth/ 로 받은 토큰(Authorization: Token ...)으로 인증
     authentication_classes = [TokenAuthentication, SessionAuthentication]
 
+    def get_view_name(self):
+        """API 화면(/api_root/Post/) 제목: 'Study Record List' · 'Study Record Instance'.
+        클래스 이름 · 주소 · 응답은 그대로 두고 표시 이름만 바꾼다 (기본값은 클래스 이름 'Intruder Image')."""
+        suffix = getattr(self, 'suffix', None)
+        return f'Study Record {suffix}' if suffix else 'Study Record'
+
     def perform_create(self, serializer):
         if self.request.user.is_authenticated:
             serializer.save(author=self.request.user)  # 토큰/세션 사용자를 게시자로 지정

@@ -180,3 +180,41 @@ class ApiUnchangedTest(RecordsTestBase):
         self.assertEqual(200, res.status_code)
         self.assertEqual({'id', 'author', 'author_name', 'title', 'text', 'created_date', 'published_date', 'image'},
                          set(res.json()[0]))
+
+
+class WordingTest(RecordsTestBase):
+    """문구만 변경 (동작 그대로): 작성 · 수정 입력 이름, 대시보드 안내, API 화면 제목."""
+
+    def test_form_labels_korean(self):
+        post = self.post(self.me, '수정할 글', self.today)
+        post.image = 'images/2026/12/01/x.jpg'
+        post.save()
+        self.client.login(username='me', password='pw-me-12345')
+        for url in ('/post/new/', f'/post/{post.pk}/edit/'):
+            with self.subTest(url=url):
+                html = self.client.get(url).content.decode()
+                for label in ('>제목</label>', '>내용</label>', '>사진</label>'):
+                    self.assertIn(label, html)
+                for english in ('>Title', '>Text', '>Image', 'Currently:', 'Change:'):
+                    self.assertNotIn(english, html)
+        html = self.client.get(f'/post/{post.pk}/edit/').content.decode()
+        self.assertIn('지금 사진', html)
+        self.assertIn('바꾸기', html)
+
+    def test_dashboard_mentions_start_focus_bat(self):
+        self.client.login(username='me', password='pw-me-12345')
+        html = self.client.get('/dashboard/').content.decode()
+        self.assertIn('Edge(start_focus.bat)를 실행', html)
+        self.assertNotIn('detect.py', html)
+
+    def test_api_page_title_study_record(self):
+        self.post(self.me, 'API 화면', self.today)
+        pk = Post.objects.get(title='API 화면').pk
+        token = Token.objects.create(user=self.me)
+        auth = {'HTTP_AUTHORIZATION': f'Token {token.key}', 'HTTP_ACCEPT': 'text/html'}
+        self.assertContains(self.client.get('/api_root/Post/', **auth), '<h1>Study Record List</h1>', html=False)
+        self.assertContains(self.client.get(f'/api_root/Post/{pk}/', **auth), '<h1>Study Record Instance</h1>', html=False)
+        self.assertNotContains(self.client.get('/api_root/Post/', **auth), 'Intruder Image')
+        res = self.client.get('/api_root/Post/', HTTP_AUTHORIZATION=f'Token {token.key}')  # JSON 응답은 그대로
+        self.assertEqual('application/json', res['Content-Type'])
+        self.assertEqual('API 화면', res.json()[0]['title'])
