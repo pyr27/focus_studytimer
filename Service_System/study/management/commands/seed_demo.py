@@ -19,7 +19,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from blog.models import Profile
-from study.models import Friendship, StudySession
+from study.goals import check_badges
+from study.models import DailyGoal, Friendship, StudySession
 
 NS = uuid.UUID('6f1c2a90-5d1b-4c8e-9a51-6b8f0e3d2c11')
 DAYS = 14
@@ -113,9 +114,13 @@ class Command(BaseCommand):
         else:
             self.stdout.write('기존 데모 계정의 비밀번호는 그대로예요 (바꾸려면 --password)')
 
-    # 목표 · 뱃지 단계에서 확장 (6단계)
     def reset_extra(self, demo_ids):
-        pass
+        DailyGoal.objects.filter(user_id__in=demo_ids).delete()
 
     def seed_extra(self, users, now):
-        pass
+        """일일 목표 (14일 전부터, 사람마다 평균보다 조금 낮게 → 달성한 날 · 못 한 날이 섞임) + 뱃지 판정."""
+        first = (now - timedelta(days=DAYS - 1)).date()
+        for name, _, avg_h, _ in PEOPLE:
+            goal_sec = int(round(avg_h * 0.8 * 2) / 2 * 3600)  # 30분 단위
+            DailyGoal.objects.get_or_create(user=users[name], date=first, defaults={'goal_sec': goal_sec})
+            check_badges(users[name])

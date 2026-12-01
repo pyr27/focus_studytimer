@@ -1,5 +1,17 @@
 package com.example.mw_project.home
 
+import com.example.mw_project.data.Badges
+import com.example.mw_project.data.GoalProgress
+import com.example.mw_project.data.badges
+import com.example.mw_project.data.goal
+import com.example.mw_project.data.setGoal
+import com.example.mw_project.ui.theme.FocusGold
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.shape.CircleShape
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -98,6 +110,12 @@ class HomeState {
     var controlBusy by mutableStateOf(false)
     var controlError by mutableStateOf<String?>(null)
 
+    /** 일일 목표 (GET/PUT /api/goal/) · 뱃지 (GET /api/badges/) — 실패해도 홈은 그대로 보여 준다 (#20) */
+    var goal by mutableStateOf<GoalProgress?>(null)
+    var badges by mutableStateOf<Badges?>(null)
+    var goalBusy by mutableStateOf(false)
+    var goalError by mutableStateOf<String?>(null)
+
     suspend fun load(api: FocusApi) {
         if (loading) return
         loading = true
@@ -106,6 +124,8 @@ class HomeState {
             val stats = async { api.dailyStats() }
             val sessions = async { api.recentSessions() }
             val control = async { api.control() }
+            val goalReq = async { api.goal() }
+            val badgeReq = async { api.badges() }
             val s = stats.await()
             val l = sessions.await()
             when {
@@ -114,6 +134,8 @@ class HomeState {
                 l is ApiResult.Failure -> error = l.error
             }
             (control.await() as? ApiResult.Success)?.let { if (!controlBusy) measuring = it.data.enabled }
+            (goalReq.await() as? ApiResult.Success)?.let { goal = it.data }
+            (badgeReq.await() as? ApiResult.Success)?.let { badges = it.data }
         }
         refreshLive(api)
         loading = false
@@ -126,6 +148,20 @@ class HomeState {
         live = r.data
         if (!controlBusy && measuring == null) measuring = r.data.enabled
         return wasInSession && !r.data.inSession
+    }
+
+    /** 일일 목표 저장 (분, 0 = 해제) → 뱃지도 다시 불러온다. 성공하면 true */
+    suspend fun saveGoal(api: FocusApi, minutes: Int): Boolean {
+        if (goalBusy) return false
+        goalBusy = true
+        goalError = null
+        val ok = when (val r = api.setGoal(if (minutes <= 0) null else minutes * 60)) {
+            is ApiResult.Success -> { goal = r.data; true }
+            is ApiResult.Failure -> { goalError = r.error.message; false }
+        }
+        if (ok) (api.badges() as? ApiResult.Success)?.let { badges = it.data }
+        goalBusy = false
+        return ok
     }
 
     /** 측정 시작/종료. 실패하면 원래 값으로 되돌리고 안내. */
@@ -158,6 +194,14 @@ fun HomeScreen(api: FocusApi, state: HomeState, modifier: Modifier = Modifier) {
     val refresh: () -> Unit = { scope.launch { state.load(api) } }
     val toggle: (Boolean) -> Unit = { on -> scope.launch { state.toggle(api, on) } }
     val data = state.data
+    var editGoal by remember { mutableStateOf(false) }
+    if (editGoal) {
+        GoalDialog(
+            current = (state.goal?.goalSec ?: 0) / 60, busy = state.goalBusy, error = state.goalError,
+            onDismiss = { editGoal = false; state.goalError = null },
+            onSave = { minutes -> scope.launch { if (state.saveGoal(api, minutes)) editGoal = false } },
+        )
+    }
 
     PullToRefreshBox(
         isRefreshing = state.loading && data != null,
@@ -175,8 +219,9 @@ fun HomeScreen(api: FocusApi, state: HomeState, modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxSize(),
             ) {
                 state.error?.let { err -> item { ErrorCard(err.message, onRetry = refresh) } }
-                item { FocusTimeCard(data.stats, state.live) }
+                item { FocusTimeCard(data.stats, state.live, state.goal, onEditGoal = { editGoal = true }) }
                 item { MeasureCard(state.measuring, state.live, state.controlBusy, state.controlError, toggle) }
+                state.badges?.let { b -> item { BadgesCard(b) } }
                 item { BreakdownCard(data.stats) }
                 item { SessionsCard(data.sessions, today = data.stats.date) }
             }
@@ -262,9 +307,9 @@ private fun MeasureCard(
     }
 }
 
-/** 카드 1: 오늘 순공부시간 (큰 숫자) + 실시간 상태 + 집중도 링 */
+/** 카드 1: 오늘 순공부시간 (큰 숫자) + 실시간 상태 + 원형 차트 (목표가 있으면 목표 대비 달성률, 없으면 집중도) */
 @Composable
-private fun FocusTimeCard(s: DailyStats, live: LiveStatus?) {
+private fun FocusTimeCard(s: DailyStats, live: LiveStatus?, goal: GoalProgress?, onEditGoal: () -> Unit) {
     val (h, m) = Format.hoursMinutes(s.focusSec)
     FocusCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -284,12 +329,23 @@ private fun FocusTimeCard(s: DailyStats, live: LiveStatus?) {
                 Spacer(Modifier.height(4.dp))
                 Text(if (s.isEmpty) "오늘 기록 없음" else "오늘 세션 ${s.sessions}개", fontSize = 11.sp, color = FocusMute)
             }
-            FocusRing(s.focusRate, empty = s.isEmpty)
+            val goalRate = goal?.rate
+            if (goal?.goalSec != null && goalRate != null) GoalRing(goalRate, goal.achieved)
+            else FocusRing(s.focusRate, empty = s.isEmpty)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                goal?.goalSec?.let { "일일 목표 ${Format.duration(it.toDouble())} · 집중도 ${if (s.isEmpty) "–" else Format.percent(s.focusRate)}" }
+                    ?: "일일 목표를 정하면 원형 차트가 달성률로 바뀌어요",
+                fontSize = 12.sp, color = FocusMute, modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onEditGoal) { Text(if (goal?.goalSec == null) "목표 정하기" else "목표 변경", color = FocusIndigo) }
         }
         if (s.isEmpty && live?.inSession != true) {
             Spacer(Modifier.height(10.dp))
             Text(
-                "아래에서 측정을 켜고 PC 에서 Edge(detect.py)를 실행하면, 세션이 끝날 때 여기에 기록돼요.",
+                "아래에서 측정을 켜고 PC 에서 Edge(start_focus.bat)를 실행하면, 세션이 끝날 때 여기에 기록돼요.",
                 fontSize = 12.sp, color = FocusMute,
             )
         }
@@ -316,6 +372,83 @@ private fun FocusRing(rate: Double, empty: Boolean) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(pct, fontSize = 18.sp, fontWeight = FontWeight.Black, color = FocusIndigo)
             Text("집중도", fontSize = 10.sp, color = FocusMute)
+        }
+    }
+}
+
+/** 목표 대비 달성률 링 — 100% 를 넘으면 링은 가득, 숫자는 실제 값. 달성하면 초록 */
+@Composable
+private fun GoalRing(rate: Double, achieved: Boolean) {
+    val pct = Format.percentUncapped(rate)
+    val color = if (achieved) FocusGreen else FocusIndigo
+    Box(Modifier.size(100.dp).semantics { contentDescription = "목표 달성률 $pct" }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 12.dp.toPx()
+            val inset = stroke / 2
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            drawArc(FocusRingTrack, -90f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+            drawArc(color, -90f, 360f * rate.coerceIn(0.0, 1.0).toFloat(), false,
+                Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(pct, fontSize = 18.sp, fontWeight = FontWeight.Black, color = color)
+            Text("목표 달성", fontSize = 10.sp, color = FocusMute)
+        }
+    }
+}
+
+/** 일일 목표 선택 (10분 단위, 0 = 해제) */
+@Composable
+private fun GoalDialog(current: Int, busy: Boolean, error: String?, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    var minutes by remember { mutableStateOf(current.coerceIn(0, 960).toFloat()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("일일 목표 순공시간") },
+        text = {
+            Column {
+                Text(Format.goalLabel(minutes.toInt()), fontSize = 26.sp, fontWeight = FontWeight.Black, color = FocusIndigo)
+                Slider(
+                    value = minutes, onValueChange = { minutes = (it / 10).roundToInt() * 10f },
+                    valueRange = 0f..960f, steps = 95,
+                    colors = SliderDefaults.colors(thumbColor = FocusIndigo, activeTrackColor = FocusIndigo),
+                )
+                Text("10분 ~ 16시간 · 맨 왼쪽은 목표 없음. 오늘부터 적용돼요.", fontSize = 12.sp, color = FocusMute)
+                error?.let { Text(it, fontSize = 12.sp, color = FocusRed, modifier = Modifier.padding(top = 6.dp)) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(minutes.toInt()) }, enabled = !busy && (minutes.toInt() == 0 || minutes >= 10f)) {
+                Text(if (busy) "저장 중…" else "저장", color = FocusIndigo)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
+}
+
+/** 뱃지 (서버 판정) — 받은 것은 금색, 아직인 것은 회색 + 조건 */
+@Composable
+private fun BadgesCard(b: Badges) {
+    FocusCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CardLabel("뱃지")
+            Spacer(Modifier.weight(1f))
+            if (b.streak > 0) Pill("${b.streak}일 연속 목표 달성 중", FocusGreen, FocusGreenSoft)
+        }
+        Spacer(Modifier.height(8.dp))
+        b.badges.forEach { badge ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(34.dp).background(if (badge.earned) FocusGold else FocusTrack, CircleShape)
+                        .semantics { contentDescription = "${badge.name} ${if (badge.earned) "획득" else "아직"}" },
+                    contentAlignment = Alignment.Center,
+                ) { Text(if (badge.earned) "★" else "☆", color = if (badge.earned) Color.White else FocusMute, fontSize = 17.sp) }
+                Spacer(Modifier.size(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(badge.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = if (badge.earned) FocusInk else FocusMute)
+                    Text(if (badge.earned) "획득 · ${badge.earnedAt?.take(10).orEmpty()}" else badge.description,
+                        fontSize = 11.sp, color = FocusMute)
+                }
+            }
         }
     }
 }

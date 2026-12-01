@@ -14,6 +14,7 @@ from .models import FocusEvent, StudyNote, StudySession
 from .models import MeasureState
 from .serializers import (ControlSerializer, FocusEventSerializer, StatusReportSerializer, StudyNoteSerializer,
                           StudySessionSerializer)
+from . import goals
 from .ranking import PERIODS, ranking
 from .stats import cached_stats, daily_summary, live_status, monthly_summary, parse_month, set_enabled
 
@@ -169,6 +170,33 @@ def ranking_view(request):
         raise ValidationError({'period': 'day 또는 week 이어야 합니다.'})
     data, hit = ranking(request.user, period)
     return Response(data, headers={'X-Cache': hit})
+
+
+@api_view(['GET', 'PUT'])
+@authentication_classes(AUTH)
+@permission_classes([IsAuthenticated])
+def goal_view(request):
+    """일일 목표 (#20). GET → 오늘 진행 {date, goal_sec, focus_sec, rate, achieved} + streak.
+    PUT {daily_focus_sec: 초 | null} → 오늘부터 적용 (null · 0 = 목표 해제). 본인 것만."""
+    if request.method == 'PUT':
+        raw = request.data.get('daily_focus_sec')
+        try:
+            value = 0 if raw in (None, '') else int(float(raw))
+            goals.set_goal(request.user, value)
+        except (TypeError, ValueError) as e:
+            msg = str(e) if '목표는' in str(e) else '숫자(초)로 보내 주세요.'
+            raise ValidationError({'daily_focus_sec': [msg]})
+    data = goals.progress(request.user)
+    data['streak'] = goals.current_streak(request.user)
+    return Response(data)
+
+
+@api_view(['GET'])
+@authentication_classes(AUTH)
+@permission_classes([IsAuthenticated])
+def badges_view(request):
+    """뱃지 (#20) — 서버가 조건 판정 (첫 측정 · 3일 연속 목표 달성 · 누적 10시간). 본인 것만."""
+    return Response(goals.badges(request.user))
 
 
 @api_view(['GET', 'PUT'])

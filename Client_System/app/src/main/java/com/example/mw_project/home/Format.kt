@@ -34,6 +34,17 @@ object Format {
     /** 0.8712 → "87%" */
     fun percent(rate: Double): String = "${(rate.coerceIn(0.0, 1.0) * 100).roundToInt()}%"
 
+    /** 목표 달성률 — 100% 를 넘으면 넘은 값 그대로 (예: 150%) */
+    fun percentUncapped(rate: Double): String = "${(rate.coerceAtLeast(0.0) * 100).roundToInt()}%"
+
+    /** 목표 선택: 분 → "2시간 30분" · "40분" · "목표 없음"(0) */
+    fun goalLabel(minutes: Int): String = when {
+        minutes <= 0 -> "목표 없음"
+        minutes % 60 == 0 -> "${minutes / 60}시간"
+        minutes < 60 -> "${minutes}분"
+        else -> "${minutes / 60}시간 ${minutes % 60}분"
+    }
+
     /** ISO 8601 "2026-11-28T09:05:30.123+09:00" → "09:05" (서버가 보낸 현지 시각 그대로) */
     fun clock(iso: String): String = if (iso.length >= 16 && iso[10] == 'T') iso.substring(11, 16) else iso
 

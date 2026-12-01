@@ -162,3 +162,33 @@ class PhoneSearch(models.Model):
     """전화번호로 친구 찾기 시도 기록 — 사용자별 요청 횟수 제한 (번호를 대입해 찾아내지 못하게). 번호 자체는 저장하지 않는다."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
     at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+# ---------------------------------------------------------------------- 목표 · 뱃지 (S3, #20)
+class DailyGoal(models.Model):
+    """일일 목표 순공시간. date 부터 다음 변경 전까지 적용 (지난 날의 달성 여부는 그때의 목표로 판정).
+    goal_sec = 0 은 '목표 없음'."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='daily_goals')
+    date = models.DateField()
+    goal_sec = models.PositiveIntegerField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'date'], name='unique_goal_per_day')]
+        ordering = ['-date']
+
+    def __str__(self):
+        return f'{self.user} {self.date} 목표 {self.goal_sec // 60}분'
+
+
+class Badge(models.Model):
+    """서버가 조건을 판정해 준 뱃지 (study/goals.py BADGES). 한 번 받으면 유지."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='badges')
+    code = models.CharField(max_length=32)
+    earned_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'code'], name='unique_badge_per_user')]
+
+    def __str__(self):
+        return f'{self.user} {self.code}'

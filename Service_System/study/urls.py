@@ -12,6 +12,8 @@ urlpatterns = [
     path('stats/daily/', views.daily_stats, name='stats-daily'),
     path('stats/monthly/', views.monthly_stats, name='stats-monthly'),
     path('ranking/', views.ranking_view, name='ranking'),  # 친구 랭킹 (#21) ?period=day|week
+    path('goal/', views.goal_view, name='goal'),          # 일일 목표 (#20)
+    path('badges/', views.badges_view, name='badges'),    # 뱃지 (#20)
     path('control/', views.control, name='control'),      # 측정 시작/종료 {enabled}
     path('status/', views.status_view, name='status'),    # Edge 실시간 상태 보고 · 조회
     # 친구 (S4): 본인 관계만, 사용자 id · 전화번호는 응답에 없음

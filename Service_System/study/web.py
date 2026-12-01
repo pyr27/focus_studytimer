@@ -9,7 +9,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import friends
+from . import friends, goals
 from .ranking import PERIODS, ranking
 from .models import StudySession
 from .stats import daily_summary, live_status, set_enabled
@@ -35,7 +35,17 @@ def dashboard(request):
     summary = daily_summary(request.user, day)
     sessions = list(StudySession.objects.filter(user=request.user).order_by('-started_at')[:RECENT_LIMIT])
     present = summary['present_sec']
+    goal = goals.progress(request.user, day, focus_sec=summary['focus_sec'])
+    # 원형 차트: 목표가 있으면 목표 대비 달성률 (100% 넘으면 링은 가득, 숫자는 실제 값), 없으면 집중도
+    goal_pct = round(goal['rate'] * 100) if goal['rate'] is not None else None
+    goal_sec = goal['goal_sec'] or 0
     return render(request, 'study/dashboard.html', {
+        'goal': goal,
+        'goal_pct': goal_pct,
+        'ring_pct': min(goal_pct, 100) if goal_pct is not None else None,
+        'goal_h': goal_sec // 3600, 'goal_m': goal_sec % 3600 // 60,
+        'goal_hours': range(0, 17), 'goal_minutes': range(0, 60, 10),
+        'badge_info': goals.badges(request.user),
         'day': day,
         'is_today': day == today,
         'summary': summary,
@@ -147,3 +157,18 @@ def ranking_page(request):
         e['bar'] = round(e['focus_sec'] / top * 100, 1) if top else 0
     return render(request, 'study/ranking.html', {'data': data, 'period': period, 'has_friends': data['total'] > 1,
                                                   'start': date_cls.fromisoformat(data['start'])})
+
+
+# ---------------------------------------------------------------------- 일일 목표 (#20)
+@login_required
+@require_POST
+def goal_update(request):
+    """대시보드 목표 설정 (시간 · 분 선택). 0시간 0분 = 목표 해제."""
+    try:
+        sec = int(request.POST.get('hours', 0)) * 3600 + int(request.POST.get('minutes', 0)) * 60
+        goals.set_goal(request.user, sec)
+    except ValueError as e:
+        messages.error(request, str(e) if '목표는' in str(e) else '목표 시간을 다시 선택해 주세요.')
+    else:
+        messages.success(request, '일일 목표를 해제했어요.' if not sec else f'일일 목표를 {sec // 3600}시간 {sec % 3600 // 60}분으로 정했어요.')
+    return redirect('dashboard')
