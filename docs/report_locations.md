@@ -39,6 +39,12 @@
 | `Edge_System/focus_launcher.py` | `build_env` | 102 | `detect.py` 환경변수 (BLOG_* · REMOTE_CONTROL · LOG_FRAMES), 비밀번호는 여기로만 전달 |
 | `Edge_System/focus_launcher.py` | `run_child` | 120 | 자식 프로세스 실행, Ctrl+C 시 정리될 때까지 대기 |
 | `Edge_System/start_focus.bat` | `VENV` | 9 | 더블클릭 실행: venv 찾기 → 없으면 안내 후 종료, 있으면 `focus_launcher.py` 실행 · 창 유지 |
+| `Edge_System/replay_tune.py` | `replay` | 60 | 프레임 로그 → MeasureGate + FocusTracker 재생 (파라미터 조합별 상태 · 세션, #14) |
+| `Edge_System/replay_tune.py` | `reproduction_rate` | 79 | 기록 당시 파라미터 재생 = 로그 state 비율 (재생기 검증, 1차 로그 5개 100%) |
+| `Edge_System/replay_tune.py` | `score` | 86 | 재생 결과를 `evaluate.evaluate` 의 얼굴+폰 지표로 채점 |
+| `Edge_System/replay_tune.py` | `run_grid` | 132 | 625개 조합 전체 비교 · 순위 |
+| `Edge_System/replay_tune.py` | `sensitivity` | 141 | 파라미터 하나씩 바꾸기 (나머지 기본값) |
+| `Edge_System/replay_tune.py` | `EXPERIMENTS` | 50 | 1차 실험 로그 쌍 T1 · T2 · T3 전후 · T5 |
 
 ## Service — `Service_System/`
 | 파일 | 심볼 | 줄 | 역할 |
