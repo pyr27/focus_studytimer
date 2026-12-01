@@ -98,26 +98,26 @@ private fun TagChips(tags: List<String>, mlTags: Set<String>, onRemove: ((String
     }
 }
 
-/** 달력에서 날짜를 눌렀을 때 세션 카드 아래에 보이는 그날 기록. */
+/** 달력에서 날짜를 눌렀을 때 세션 카드 아래에 보이는 그날 메모 (오늘의 메모, /api/notes/). */
 @Composable
 fun NoteCard(note: StudyNote?, loaded: Boolean, error: String?, onEdit: () -> Unit) {
     FocusCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { CardLabel("공부 기록") }
+            Column(Modifier.weight(1f)) { CardLabel("오늘의 메모") }
             TextButton(onClick = onEdit, enabled = loaded) {
-                Text(if (note == null) "기록 작성" else "수정", color = FocusIndigo, fontWeight = FontWeight.Bold)
+                Text(if (note == null) "메모 쓰기" else "수정", color = FocusIndigo, fontWeight = FontWeight.Bold)
             }
         }
         when {
             error != null -> Text(error, fontSize = 12.sp, color = FocusRed)
             !loaded -> Text("불러오는 중…", fontSize = 13.sp, color = FocusMute)
-            note == null -> Text("이날의 기록이 없어요. 공부한 내용을 남겨 보세요.", fontSize = 13.sp, color = FocusMute)
+            note == null -> Text("이날의 메모가 없어요. 공부한 내용을 짧게 남겨 보세요.", fontSize = 13.sp, color = FocusMute)
             else -> {
                 if (note.content.isNotBlank()) Text(note.content, fontSize = 15.sp, color = FocusInk, lineHeight = 22.sp)
                 note.imageUrl?.let {
                     Spacer(Modifier.height(10.dp))
                     AsyncImage(
-                        model = it, contentDescription = "기록 사진",
+                        model = it, contentDescription = "메모 사진",
                         modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(14.dp)),
                         contentScale = ContentScale.Crop,
                     )
@@ -132,7 +132,7 @@ fun NoteCard(note: StudyNote?, loaded: Boolean, error: String?, onEdit: () -> Un
 }
 
 /**
- * 기록 작성 · 수정 (C5). 전체 화면 다이얼로그.
+ * 오늘의 메모 작성 · 수정 (C5). 전체 화면 다이얼로그.
  * 사진을 고르면 기기 안에서 ML Kit 라벨링 → 상위 라벨을 태그에 추가 (사용자가 × 로 뺄 수 있음).
  */
 @Composable
@@ -211,7 +211,7 @@ fun NoteEditorDialog(
                     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("공부 기록", fontSize = 20.sp, fontWeight = FontWeight.Black)
+                            Text("오늘의 메모", fontSize = 20.sp, fontWeight = FontWeight.Black)
                             Text(
                                 listOfNotNull(
                                     CalendarLogic.dayTitle(date),
@@ -286,7 +286,7 @@ fun NoteEditorDialog(
                     error?.let { Text(it, color = FocusRed, fontSize = 13.sp) }
                     if (note != null) {
                         TextButton(onClick = { confirmDelete = true }, enabled = !saving,
-                            modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("기록 삭제", color = FocusRed) }
+                            modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("메모 삭제", color = FocusRed) }
                     }
                 }
                 Button(
@@ -302,8 +302,8 @@ fun NoteEditorDialog(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("기록 삭제") },
-            text = { Text("${CalendarLogic.dayTitle(date)} 기록을 삭제할까요?") },
+            title = { Text("메모 삭제") },
+            text = { Text("${CalendarLogic.dayTitle(date)} 메모를 삭제할까요?") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; delete() }) { Text("삭제", color = FocusRed) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("취소") } },
         )

@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** C5 공부 기록: /api/notes/ 파싱 · ML Kit 라벨 → 태그. */
+/** C5 오늘의 메모: /api/notes/ 파싱 · ML Kit 라벨 → 태그. */
 class NoteTest {
     @Test
     fun parseNotes_matchesServerResponse() {

@@ -13,7 +13,7 @@ import org.json.JSONTokener
 import java.io.File
 import java.io.FileOutputStream
 
-/** /api/notes/ 공부 기록 (Service_System/study/serializers.py StudyNoteSerializer). 사용자 · 날짜당 1개 */
+/** /api/notes/ 오늘의 메모 (Service_System/study/serializers.py StudyNoteSerializer). 사용자 · 날짜당 1개 */
 data class StudyNote(
     val id: Int,
     val date: String,           // "2026-12-05"

@@ -81,7 +81,7 @@ class CalendarState(today: String) {
     var dayLoading by mutableStateOf(false)
     var dayError by mutableStateOf<ApiError?>(null)
 
-    // 그날 공부 기록 (C5)
+    // 그날 오늘의 메모 (C5, /api/notes/)
     var note by mutableStateOf<StudyNote?>(null)
     var noteLoaded by mutableStateOf(false)
     var noteError by mutableStateOf<ApiError?>(null)
@@ -113,7 +113,7 @@ class CalendarState(today: String) {
         loadDay(api, date)
     }
 
-    /** 그날 세션 목록 + 공부 기록을 함께 불러온다 (세션 없는 날은 세션 요청 생략). */
+    /** 그날 세션 목록 + 오늘의 메모를 함께 불러온다 (세션 없는 날은 세션 요청 생략). */
     private suspend fun loadDay(api: FocusApi, date: String) = coroutineScope {
         dayLoading = true
         val noteReq = async { api.noteOn(date) }
@@ -144,7 +144,7 @@ fun calendarSubtitle(state: CalendarState): String {
 
 /**
  * 달력 히트맵 (C3). 위: 월 달력 (순공부시간 4단계 색), 아래: 누른 날의 세션 목록.
- * dayExtra: 선택한 날 카드 아래에 붙일 내용 (공부 기록, C5).
+ * dayExtra: 선택한 날 카드 아래에 붙일 내용 (오늘의 메모, C5).
  */
 @Composable
 fun CalendarScreen(
