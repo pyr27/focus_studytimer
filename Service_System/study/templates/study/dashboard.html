@@ -60,10 +60,20 @@
     .switch::after{content:'';position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
     .switch[aria-checked="true"]{background:var(--green)}.switch[aria-checked="true"]::after{left:26px}
     .switch:focus-visible{outline:3px solid #C7C7F3;outline-offset:2px}
+    /* 상단 메뉴 [대시보드] [스터디 기록] (study/focus_base.html 과 같은 모양) */
+    .topnav{max-width:960px;margin:0 auto 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .brand{font-size:18px;font-weight:900;color:var(--ink);margin-right:6px}.brand b{color:var(--navy)}
+    .tab{padding:6px 12px;border-radius:10px;font-size:14px;font-weight:700;color:var(--mute)}
+    .tab:hover{background:#EDEDFD;color:var(--navy)}.tab.on{background:#EDEDFD;color:var(--navy)}
   </style>
 </head>
 <body>
   <header class="head">
+    <nav class="topnav" aria-label="주요 메뉴">
+      <a class="brand" href="{% url 'home' %}"><b>Focus</b> 순공타이머</a>
+      <a class="tab on" href="{% url 'dashboard' %}" aria-current="page">대시보드</a>
+      <a class="tab" href="{% url 'post_list' %}">스터디 기록</a>
+    </nav>
     <div class="head-in">
       <div class="grow">
         <h1>{% if is_today %}오늘의 Focus{% else %}Focus 기록{% endif %}</h1>
@@ -75,7 +85,6 @@
           <button class="btn" type="submit">보기</button>
         </form>
         {% if not is_today %}<a class="btn" href="{% url 'dashboard' %}">오늘</a>{% endif %}
-        <a class="btn" href="{% url 'post_list' %}">블로그</a>
         <form class="inline" method="post" action="{% url 'logout' %}">{% csrf_token %}
           <button class="btn solid" type="submit">로그아웃</button>
         </form>

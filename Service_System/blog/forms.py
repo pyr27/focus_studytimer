@@ -6,6 +6,11 @@ class PostForm(forms.ModelForm):
     class Meta:
         model = Post
         fields = ('title', 'text', 'image',)
+        labels = {'title': '제목', 'text': '내용', 'image': '사진'}
+        widgets = {
+            'text': forms.Textarea(attrs={'rows': 8, 'placeholder': '오늘 공부한 내용, 느낀 점, 내일 할 일을 적어 보세요'}),
+            'image': forms.ClearableFileInput(attrs={'accept': 'image/*'}),
+        }
 
 
 class SignupForm(UserCreationForm):

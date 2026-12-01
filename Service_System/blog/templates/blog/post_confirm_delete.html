@@ -1,10 +1,16 @@
-{% extends 'blog/base.html' %}
+{% extends 'study/focus_base.html' %}
+
+{% block title %}기록 삭제 · 스터디 기록{% endblock %}
+{% block tab_records %}on{% endblock %}
 
 {% block content %}
-<h2>'{{ post.title }}' 게시글을 삭제하시겠습니까?</h2>
-<form method="post">
+<div class="card narrow">
+  <h2>기록을 삭제할까요?</h2>
+  <p class="lead">'{{ post.title }}' 을(를) 삭제하면 되돌릴 수 없어요.</p>
+  <form method="post" style="display:flex;gap:8px">
     {% csrf_token %}
-    <button type="submit" class="btn btn-danger">삭제</button>
-    <a href="{% url 'post_detail' pk=post.pk %}" class="btn btn-default">취소</a>
-</form>
+    <a href="{% url 'post_detail' pk=post.pk %}" class="btn" style="flex:1">취소</a>
+    <button type="submit" class="btn danger solid" style="flex:1">삭제</button>
+  </form>
+</div>
 {% endblock %}

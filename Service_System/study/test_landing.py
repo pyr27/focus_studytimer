@@ -1,7 +1,7 @@
 """웹 첫 화면 · 진입 경로 테스트.
 
 - 비로그인 / → 서비스 소개, 로그인 상태 / → /dashboard/
-- 블로그 목록은 /blog/ (url name post_list 유지), 로그인 · 회원가입 뒤 /dashboard/, 로그아웃 뒤 /
+- 스터디 기록 목록은 /records/ (url name post_list 유지, /blog/ → /records/), 로그인 · 회원가입 뒤 /dashboard/, 로그아웃 뒤 /
 - Edge · Android 가 쓰는 주소(/api-token-auth/, /api_root/Post/, /api/…)와 글 작성 · 수정 · 삭제 주소는 그대로
 """
 from django.contrib.auth.models import User
@@ -70,16 +70,17 @@ class BlogMovedTest(TestCase):
         cls.me = User.objects.create_user('me', password='pw-me-12345')
         cls.post = Post.objects.create(author=cls.me, title='블로그 글', text='본문', published_date=timezone.now())
 
-    def test_blog_list_at_blog(self):
-        self.assertEqual('/blog/', reverse('post_list'))
-        res = self.client.get('/blog/')
+    def test_records_list_and_old_blog_redirect(self):
+        self.assertEqual('/records/', reverse('post_list'))
+        self.assertRedirects(self.client.get('/blog/?q=x'), '/records/?q=x')
+        res = self.client.get('/records/')
         self.assertEqual(200, res.status_code)
         self.assertTemplateUsed(res, 'blog/post_list.html')
         self.assertContains(res, '블로그 글')
 
     def test_dashboard_blog_button_links_blog(self):
         self.client.login(username='me', password='pw-me-12345')
-        self.assertContains(self.client.get('/dashboard/'), 'href="/blog/"')
+        self.assertContains(self.client.get('/dashboard/'), 'href="/records/"')
 
     def test_post_pages_unchanged(self):
         self.client.login(username='me', password='pw-me-12345')
@@ -87,7 +88,7 @@ class BlogMovedTest(TestCase):
         self.assertEqual(200, self.client.get(f'/post/{pk}/').status_code)
         self.assertEqual(200, self.client.get('/post/new/').status_code)
         self.assertEqual(200, self.client.get(f'/post/{pk}/edit/').status_code)
-        self.assertRedirects(self.client.post(f'/post/{pk}/delete/'), '/blog/')
+        self.assertRedirects(self.client.post(f'/post/{pk}/delete/'), '/records/')
         self.assertFalse(Post.objects.filter(pk=pk).exists())
 
 

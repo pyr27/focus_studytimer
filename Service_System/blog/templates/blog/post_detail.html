@@ -1,39 +1,47 @@
-{% extends 'blog/base.html' %}
+{% extends 'study/focus_base.html' %}
+{% load study_extras %}
+
+{% block title %}{{ post.title }} · 스터디 기록{% endblock %}
+{% block tab_records %}on{% endblock %}
+
+{% block style %}
+    .back{display:inline-block;font-size:14px;margin-bottom:12px}
+    .post{max-width:720px;margin:0 auto}
+    .post h2{font-size:24px;margin-bottom:8px}
+    .meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-bottom:16px}
+    .post-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
+    .post-image{width:100%;border-radius:14px;margin-bottom:16px;display:block}
+    .post-text{font-size:15px;white-space:normal}
+    #share-msg{font-size:13px;color:#15803D}
+{% endblock %}
 
 {% block content %}
-<div class="post">
-    <a href="{% url 'post_list' %}" class="back-link">
-        <span class="glyphicon glyphicon-chevron-left"></span> 목록으로
-    </a>
-
-    <h1>{{ post.title }}</h1>
-    <p class="post-meta">
-        게시자: <strong>{{ post.author.username }}</strong>
-        {% if post.published_date %}
-        · <span class="date">{{ post.published_date|date:"Y-m-d H:i" }}</span>
-        {% endif %}
-    </p>
-
-    <div class="post-actions">
-        <button type="button" class="btn btn-default" id="share-btn">
-            <span class="glyphicon glyphicon-share"></span> 링크 복사
-        </button>
-        {% if can_manage %}
-        <a class="btn btn-default" href="{% url 'post_edit' pk=post.pk %}">
-            <span class="glyphicon glyphicon-pencil"></span> 수정
-        </a>
-        <a class="btn btn-danger" href="{% url 'post_delete' pk=post.pk %}">
-            <span class="glyphicon glyphicon-trash"></span> 삭제
-        </a>
-        {% endif %}
-        <span id="share-msg" class="text-success"></span>
+<article class="post">
+  <a href="{% url 'post_list' %}" class="back">‹ 스터디 기록 목록</a>
+  <div class="card">
+    <h2>{{ post.title }}</h2>
+    <div class="meta">
+      <span><strong>{{ post.author.username }}</strong></span>
+      {% if post.published_date %}<span>· {{ post.published_date|date:"Y년 n월 j일 H:i" }}</span>{% endif %}
+      {% if post.day_focus %}<span class="pill g">그날 순공 {{ post.day_focus|duration }}</span>
+      {% else %}<span class="pill m">그날 측정 없음</span>{% endif %}
     </div>
 
-    {% if post.image %}
-    <img src="{{ post.image.url }}" class="img-responsive post-image" alt="{{ post.title }}">
+    <div class="post-actions">
+      <button type="button" class="btn" id="share-btn">링크 복사</button>
+      {% if can_manage %}
+      <a class="btn" href="{% url 'post_edit' pk=post.pk %}">수정</a>
+      <a class="btn danger" href="{% url 'post_delete' pk=post.pk %}">삭제</a>
+      {% endif %}
+      <span id="share-msg" role="status"></span>
+    </div>
+
+    {% if post.has_photo %}
+    <img src="{{ post.image.url }}" class="post-image" alt="{{ post.title }} 사진" onerror="this.remove()">
     {% endif %}
     <p class="post-text">{{ post.text|linebreaksbr }}</p>
-</div>
+  </div>
+</article>
 
 <script>
 document.getElementById('share-btn').addEventListener('click', function () {

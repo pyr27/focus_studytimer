@@ -37,7 +37,7 @@
     .msg.success{background:#E3F5EA;color:#15803D}
     form p{margin-bottom:14px}
     label{display:block;font-size:13px;font-weight:700;margin-bottom:4px}
-    input[type=text],input[type=password],input[type=email],input[type=tel]{width:100%;border:1.5px solid var(--track);border-radius:10px;
+    input[type=text],input[type=password],input[type=email],input[type=tel],input[type=search]{width:100%;border:1.5px solid var(--track);border-radius:10px;
          padding:10px 12px;font-family:inherit;font-size:15px;background:#fff}
     input:focus{border-color:var(--navy);outline:none}
     .helptext,form p .helptext,form ul{display:block;font-size:12px;color:var(--mute);margin-top:4px}
@@ -45,6 +45,18 @@
     .errorlist{color:#C0392B;font-size:13px;list-style:none;padding:0;margin:4px 0}
     .full{width:100%}
     .hint{font-size:14px;color:var(--mute);margin-top:16px;text-align:center}
+    /* 상단 메뉴 [대시보드] [스터디 기록] — 대시보드 화면과 같은 모양 */
+    .tabs{display:flex;gap:4px;align-items:center;margin-left:8px}
+    .tab{padding:7px 12px;border-radius:10px;font-size:14px;font-weight:700;color:var(--mute)}
+    .tab:hover{background:var(--soft);color:var(--navy);text-decoration:none}
+    .tab.on{background:var(--soft);color:var(--navy)}
+    .who{font-size:13px;color:var(--mute)}
+    @media (max-width:520px){.who{display:none}.tabs{order:3;width:100%;margin-left:0}}
+    .pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px}
+    .pill.g{background:#E3F5EA;color:#15803D}.pill.m{background:var(--track);color:var(--mute)}.pill.b{background:var(--soft);color:var(--navy)}
+    textarea,select{width:100%;border:1.5px solid var(--track);border-radius:10px;padding:10px 12px;font-family:inherit;font-size:15px;background:#fff}
+    textarea:focus{border-color:var(--navy);outline:none}
+    .btn.danger{border-color:#E5484D;color:#E5484D}.btn.danger.solid{background:#E5484D;color:#fff}
     .foot{max-width:960px;margin:0 auto;padding:0 16px 32px;font-size:12px;color:var(--mute);text-align:center}
     {% block style %}{% endblock %}
   </style>
@@ -52,10 +64,14 @@
 <body>
   <header class="head">
     <div class="head-in">
-      <a class="brand grow" href="{% url 'home' %}"><b>Focus</b> 순공타이머</a>
+      <a class="brand" href="{% url 'home' %}"><b>Focus</b> 순공타이머</a>
+      <nav class="tabs grow" aria-label="주요 메뉴">
+        {% if user.is_authenticated %}<a class="tab" href="{% url 'dashboard' %}">대시보드</a>{% endif %}
+        <a class="tab {% block tab_records %}{% endblock %}" href="{% url 'post_list' %}"{% block tab_records_aria %}{% endblock %}>스터디 기록</a>
+      </nav>
       <nav class="actions">
         {% if user.is_authenticated %}
-        <a class="btn" href="{% url 'dashboard' %}">대시보드</a>
+        <span class="who">{{ user.username }} 님</span>
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn solid" type="submit">로그아웃</button></form>
         {% else %}
         <a class="btn" href="{% url 'login' %}">로그인</a>
