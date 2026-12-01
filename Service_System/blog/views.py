@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db.models import Q
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
@@ -10,6 +11,37 @@ from rest_framework import viewsets
 from rest_framework.authentication import SessionAuthentication, TokenAuthentication
 from rest_framework.exceptions import ValidationError
 from .serializers import PostSerializer
+from study.stats import daily_focus_map
+
+PAGE_SIZE = 12  # 스터디 기록 목록 한 페이지 카드 수
+DEFAULT_IMAGE = Post._meta.get_field('image').default  # 사진 없이 만든 글(예전 API)의 기본값 → 썸네일 대신 자리표시
+
+
+def post_day(post):
+    """글을 쓴 날 (서버 시간대). 게시일이 없으면 작성일."""
+    return timezone.localdate(post.published_date or post.created_date)
+
+
+def has_photo(post):
+    return bool(post.image) and post.image.name != DEFAULT_IMAGE
+
+
+def attach_day_focus(posts):
+    """각 글에 day(쓴 날) · day_focus(그날 작성자 순공 초, study.stats 일 집계) · has_photo 를 붙인다."""
+    posts = list(posts)
+    for post in posts:
+        post.day = post_day(post)
+        post.has_photo = has_photo(post)
+    focus = daily_focus_map((post.author_id, post.day) for post in posts)
+    for post in posts:
+        post.day_focus = focus.get((post.author_id, post.day), 0.0)
+    return posts
+
+
+def default_title(day=None):
+    """작성 화면 제목 기본값: '12월 1일 공부 기록'."""
+    day = day or timezone.localdate()
+    return f'{day.month}월 {day.day}일 공부 기록'
 
 
 def can_manage(user, post):
@@ -27,10 +59,12 @@ def post_list(request):
         posts = posts.filter(
             Q(title__icontains=q) | Q(text__icontains=q) | Q(author__username__icontains=q)
         )
-    return render(request, 'blog/post_list.html', {'posts': posts, 'q': q})
+    page = Paginator(posts, PAGE_SIZE).get_page(request.GET.get('page'))
+    return render(request, 'blog/post_list.html', {
+        'posts': attach_day_focus(page.object_list), 'page': page, 'total': page.paginator.count, 'q': q})
 
 def post_detail(request, pk):
-    post = get_object_or_404(Post, pk=pk)
+    post = attach_day_focus([get_object_or_404(Post, pk=pk)])[0]
     return render(request, 'blog/post_detail.html', {
         'post': post,
         'can_manage': can_manage(request.user, post),
@@ -47,7 +81,7 @@ def post_new(request):
             post.save()
             return redirect('post_detail', pk=post.pk)
     else:
-        form = PostForm()
+        form = PostForm(initial={'title': default_title()})
     return render(request, 'blog/post_edit.html', {'form': form})
 
 @login_required
@@ -62,6 +96,7 @@ def post_edit(request, pk):
             return redirect('post_detail', pk=post.pk)
     else:
         form = PostForm(instance=post)
+    post.has_photo = has_photo(post)  # 수정 화면의 '지금 사진' 미리보기
     return render(request, 'blog/post_edit.html', {'form': form, 'post': post})
 
 @login_required
@@ -98,6 +133,12 @@ class IntruderImage(viewsets.ModelViewSet):
     serializer_class = PostSerializer
     # YOLO Edge Client는 /api-token-auth/ 로 받은 토큰(Authorization: Token ...)으로 인증
     authentication_classes = [TokenAuthentication, SessionAuthentication]
+
+    def get_view_name(self):
+        """API 화면(/api_root/Post/) 제목: 'Study Record List' · 'Study Record Instance'.
+        클래스 이름 · 주소 · 응답은 그대로 두고 표시 이름만 바꾼다 (기본값은 클래스 이름 'Intruder Image')."""
+        suffix = getattr(self, 'suffix', None)
+        return f'Study Record {suffix}' if suffix else 'Study Record'
 
     def perform_create(self, serializer):
         if self.request.user.is_authenticated:

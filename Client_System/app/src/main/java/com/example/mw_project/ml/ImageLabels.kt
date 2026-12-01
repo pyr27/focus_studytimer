@@ -12,8 +12,8 @@ import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 import kotlinx.coroutines.tasks.await
 
 /**
- * 온디바이스 이미지 라벨링 (ML Kit, 번들 모델) — 포토블로그 업로드 다이얼로그(공통평가 02)에서 쓰던 코드를
- * 공부 기록(C5)에서도 쓰도록 여기로 옮겼다. 사진은 기기 안에서만 분석되고, 결과 라벨 문자열만 쓴다.
+ * 온디바이스 이미지 라벨링 (ML Kit, 번들 모델) — 스터디 기록(예전 포토블로그, 공통평가 02) 업로드 다이얼로그에서 쓰던 코드를
+ * 오늘의 메모(C5)에서도 쓰도록 여기로 옮겼다. 사진은 기기 안에서만 분석되고, 결과 라벨 문자열만 쓴다.
  */
 data class ImageLabel(val text: String, val confidence: Float)
 

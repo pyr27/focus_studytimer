@@ -16,7 +16,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** 서버 주소 (app/build.gradle.kts 의 focusApiBaseUrl). 포토블로그 화면도 같은 값을 쓴다. */
+/** 서버 주소 (app/build.gradle.kts 의 focusApiBaseUrl). 스터디 기록 화면도 같은 값을 쓴다. */
 val API_BASE_URL: String = BuildConfig.API_BASE_URL
 
 /** API 호출 실패 종류 → 화면 안내 문구. */
@@ -56,7 +56,7 @@ class AuthInterceptor(private val store: TokenStore) : Interceptor {
 }
 
 class FocusApi(private val store: TokenStore, private val baseUrl: String = API_BASE_URL) {
-    /** 앱 전체에서 공유하는 클라이언트 (토큰 자동 첨부). 포토블로그 화면도 사용. */
+    /** 앱 전체에서 공유하는 클라이언트 (토큰 자동 첨부). 스터디 기록 화면도 사용. */
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)

@@ -105,7 +105,7 @@ fun FocusApp(store: TokenStore, api: FocusApi) {
     }
 }
 
-enum class Tab(val label: String) { HOME("홈"), CALENDAR("달력"), BLOG("블로그") }
+enum class Tab(val label: String) { HOME("홈"), CALENDAR("달력"), BLOG("기록") }  // BLOG = 스터디 기록 (웹 /records/ 와 같은 글)
 
 @Composable
 fun MainShell(session: AuthSession, api: FocusApi) {
@@ -130,7 +130,7 @@ fun MainShell(session: AuthSession, api: FocusApi) {
                 onRefresh = { scope.launch { calendarState.load(api) } },
                 refreshing = calendarState.loading,
             )
-            Tab.BLOG -> ScreenHeader(title = "포토블로그", subtitle = "${session.username} 님", onLogout = api::logout)
+            Tab.BLOG -> ScreenHeader(title = "스터디 기록", subtitle = "${session.username} 님", onLogout = api::logout)
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
@@ -143,7 +143,7 @@ fun MainShell(session: AuthSession, api: FocusApi) {
     }
 }
 
-/** 달력 + 날짜를 누르면 그날 세션 · 공부 기록, [기록 작성/수정] → 편집 화면 (C3 · C5) */
+/** 달력 + 날짜를 누르면 그날 세션 · 오늘의 메모, [메모 쓰기/수정] → 편집 화면 (C3 · C5) */
 @Composable
 fun CalendarWithNotes(api: FocusApi, state: CalendarState) {
     var editing by remember { mutableStateOf<String?>(null) }
@@ -230,7 +230,7 @@ fun PhotoBlogScreen(client: OkHttpClient) {
     val scope = rememberCoroutineScope()
 
     var posts by remember { mutableStateOf<List<Post>>(emptyList()) }
-    var statusText by remember { mutableStateOf("동기화 버튼을 눌러주세요") }
+    var statusText by remember { mutableStateOf("동기화를 눌러 스터디 기록을 불러오세요") }
     var showUploadDialog by remember { mutableStateOf(false) }
 
     // 요구사항 3: 상세화면 전환용 상태. null이면 목록, 아니면 해당 Post 상세
@@ -263,7 +263,7 @@ fun PhotoBlogScreen(client: OkHttpClient) {
                 }
                 // 요구사항 2: 최신 게시글이 먼저 오도록 (published_date 내림차순)
                 posts = result.sortedByDescending { it.publishedDate }
-                statusText = if (result.isEmpty()) "불러올 이미지가 없습니다." else "이미지 로드 성공!"
+                statusText = if (result.isEmpty()) "아직 스터디 기록이 없어요. 첫 기록을 남겨 보세요." else "스터디 기록 ${result.size}개를 불러왔어요"
             } catch (e: Exception) {
                 statusText = "동기화 실패: ${e.message}"
             }
@@ -389,7 +389,7 @@ fun PhotoBlogScreen(client: OkHttpClient) {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, link)
         }
-        context.startActivity(Intent.createChooser(intent, "게시글 공유"))
+        context.startActivity(Intent.createChooser(intent, "스터디 기록 공유"))
     }
 
     if (selectedPost != null) {
@@ -404,7 +404,7 @@ fun PhotoBlogScreen(client: OkHttpClient) {
 
         if (showEditDialog) {
             PostFormDialog(
-                title = "게시글 수정",
+                title = "기록 수정",
                 initialTitle = selectedPost!!.title,
                 initialText = selectedPost!!.text,
                 requireImage = false,
@@ -423,7 +423,7 @@ fun PhotoBlogScreen(client: OkHttpClient) {
                     Text("동기화")
                 }
                 Button(onClick = { showUploadDialog = true }, modifier = Modifier.weight(1f)) {
-                    Text("Upload")
+                    Text("기록 쓰기")
                 }
             }
 
@@ -440,7 +440,7 @@ fun PhotoBlogScreen(client: OkHttpClient) {
                             .padding(vertical = 8.dp)
                     ) {
                         Text(post.title, style = MaterialTheme.typography.titleMedium)
-                        Text("게시자: ${post.authorName}", style = MaterialTheme.typography.bodySmall)
+                        Text("작성자: ${post.authorName}", style = MaterialTheme.typography.bodySmall)
                         Text(post.publishedDate, style = MaterialTheme.typography.bodySmall)
                     }
                     Divider()
@@ -450,7 +450,7 @@ fun PhotoBlogScreen(client: OkHttpClient) {
 
         if (showUploadDialog) {
             PostFormDialog(
-                title = "Upload",
+                title = "기록 쓰기",
                 initialTitle = "",
                 initialText = "",
                 requireImage = true,
@@ -489,7 +489,7 @@ fun PostDetailScreen(
         }
 
         Text(post.title, style = MaterialTheme.typography.headlineSmall)
-        Text("게시자: ${post.authorName}", style = MaterialTheme.typography.bodyMedium)
+        Text("작성자: ${post.authorName}", style = MaterialTheme.typography.bodyMedium)
         Text(post.publishedDate, style = MaterialTheme.typography.bodySmall)
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -506,8 +506,8 @@ fun PostDetailScreen(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("게시글 삭제") },
-            text = { Text("'${post.title}' 게시글을 삭제하시겠습니까?") },
+            title = { Text("기록 삭제") },
+            text = { Text("'${post.title}' 기록을 삭제할까요?") },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteConfirm = false
@@ -539,7 +539,7 @@ fun PostFormDialog(
     // 편의 기능 ②: 이미지를 고르면 기기 내부에서 ML Kit 라벨링 → 제목/본문 자동 채움
     var labels by remember { mutableStateOf<List<ImageLabel>>(emptyList()) }
     var labelStatus by remember { mutableStateOf("") }
-    // ML Kit 라벨러 (ml/ImageLabels.kt, 공부 기록 화면과 공용). 다이얼로그가 닫히면 네이티브 리소스 해제
+    // ML Kit 라벨러 (ml/ImageLabels.kt, 오늘의 메모 화면과 공용). 다이얼로그가 닫히면 네이티브 리소스 해제
     val labeler = rememberImageLabeler()
     LaunchedEffect(selectedImageUri) {
         val uri = selectedImageUri ?: return@LaunchedEffect
@@ -570,13 +570,13 @@ fun PostFormDialog(
                 OutlinedTextField(
                     value = titleInput,
                     onValueChange = { titleInput = it },
-                    label = { Text("Title") },
+                    label = { Text("제목") },
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = textInput,
                     onValueChange = { textInput = it },
-                    label = { Text("Text") },
+                    label = { Text("내용") },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(onClick = { pickImageLauncher.launch("image/*") }) {

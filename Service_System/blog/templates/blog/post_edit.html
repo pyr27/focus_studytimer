@@ -1,11 +1,72 @@
-{% extends 'blog/base.html' %}
+{% extends 'study/focus_base.html' %}
+
+{% block title %}{% if post %}기록 수정{% else %}기록 쓰기{% endif %} · 스터디 기록{% endblock %}
+{% block tab_records %}on{% endblock %}
+
+{% block style %}
+    .editor{max-width:640px;margin:0 auto}
+    .field{margin-bottom:16px}
+    .field .errorlist{margin-top:6px}
+    .preview{margin-top:10px;border-radius:14px;overflow:hidden;background:var(--soft);display:none}
+    .preview.show{display:block}
+    .preview img{width:100%;max-height:360px;object-fit:contain;display:block}
+    .preview figcaption{font-size:12px;color:var(--mute);padding:6px 10px}
+    .file-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+    .buttons{display:flex;gap:8px;margin-top:6px}
+    .buttons .btn{flex:1}
+{% endblock %}
 
 {% block content %}
-    <h1>{% if post %}게시글 수정{% else %}새 게시글{% endif %}</h1>
-    <form method="POST" class="post-form" enctype="multipart/form-data">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <button type="submit" class="save btn btn-primary">저장</button>
-        <a href="{% if post %}{% url 'post_detail' pk=post.pk %}{% else %}{% url 'post_list' %}{% endif %}" class="btn btn-default">취소</a>
-    </form>
+<div class="card editor">
+  <h2>{% if post %}기록 수정{% else %}스터디 기록 쓰기{% endif %}</h2>
+  <p class="lead">오늘 공부한 내용을 남기면 목록에 그날 순공시간과 함께 보여요.</p>
+  {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <form method="POST" enctype="multipart/form-data" class="post-form">
+    {% csrf_token %}
+    <div class="field">
+      <label for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
+      {{ form.title }}
+      {{ form.title.errors }}
+    </div>
+    <div class="field">
+      <label for="{{ form.text.id_for_label }}">{{ form.text.label }}</label>
+      {{ form.text }}
+      {{ form.text.errors }}
+    </div>
+    <div class="field">
+      <label for="{{ form.image.id_for_label }}">{{ form.image.label }}</label>
+      <div class="file-row">{{ form.image }}</div>
+      {{ form.image.errors }}
+      <figure class="preview{% if post.has_photo %} show{% endif %}" id="photo-preview">
+        <img id="photo-preview-img" alt="첨부할 사진 미리보기" {% if post.has_photo %}src="{{ post.image.url }}"{% endif %}>
+        <figcaption id="photo-preview-cap">{% if post.has_photo %}지금 사진{% endif %}</figcaption>
+      </figure>
+    </div>
+    <div class="buttons">
+      <a href="{% if post %}{% url 'post_detail' pk=post.pk %}{% else %}{% url 'post_list' %}{% endif %}" class="btn">취소</a>
+      <button type="submit" class="save btn solid">저장</button>
+    </div>
+  </form>
+</div>
+
+<script>
+// 사진 첨부 미리보기 (업로드 전, 브라우저 안에서만)
+(function () {
+    var input = document.getElementById('{{ form.image.id_for_label }}');
+    var box = document.getElementById('photo-preview');
+    var img = document.getElementById('photo-preview-img');
+    var cap = document.getElementById('photo-preview-cap');
+    if (!input) return;
+    var lastUrl = null;
+    input.addEventListener('change', function () {
+        var file = input.files && input.files[0];
+        if (lastUrl) { URL.revokeObjectURL(lastUrl); lastUrl = null; }
+        if (!file) return;
+        lastUrl = URL.createObjectURL(file);
+        img.src = lastUrl;
+        cap.textContent = file.name + ' (' + Math.round(file.size / 1024) + 'KB) — 저장하면 올라가요';
+        box.classList.add('show');
+    });
+})();
+</script>
 {% endblock %}

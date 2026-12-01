@@ -12,7 +12,7 @@ YOLOv5 + 온디바이스 얼굴 식별로 **등록 사용자가 실제로 앉아
 |---|---|---|
 | `Edge_System/` | PC + 웹캠. YOLOv5 검출 → 얼굴 식별 → 상태머신(재석/비움/딴짓) → REST 전송, 오프라인 큐 | 공통평가 02 `YOLOv5/` |
 | `Service_System/` | Django REST (Pythonanywhere). 세션·이벤트·기록·목표·뱃지·친구 모델, 집계·랭킹 API(캐시), 웹 대시보드 | 공통평가 02 `PhotoBlogServer/` |
-| `Client_System/` | Kotlin/Compose 앱. 로그인, 홈(오늘 순공·집중도), 달력 히트맵·뱃지, 친구 랭킹, 공부 기록(ML Kit 태깅) | 공통평가 02 `PhotoViewer/` |
+| `Client_System/` | Kotlin/Compose 앱. 로그인, 홈(오늘 순공·집중도), 달력 히트맵·뱃지, 친구 랭킹, 스터디 기록 · 오늘의 메모(ML Kit 태깅) | 공통평가 02 `PhotoViewer/` |
 | `docs/` | PRD, 아키텍처, API 명세, 스프린트 계획, 계획서/보고서 | — |
 
 ## 일정 (제출 12/8)
@@ -38,7 +38,7 @@ python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver 0.0.0.0:8000
 ```
-- 웹 화면: `/` 서비스 소개(로그인 상태면 대시보드로) · `/accounts/login/` · `/signup/` · `/dashboard/` · `/blog/` (공통평가 02 블로그)
+- 웹 화면: `/` 서비스 소개(로그인 상태면 대시보드로) · `/accounts/login/` · `/signup/` · `/dashboard/` · `/records/` 스터디 기록 (공통평가 02 블로그를 바꾼 것, 예전 `/blog/` 는 `/records/` 로 이동)
 - 배포(Pythonanywhere): WSGI 설정 파일에서 `DJANGO_SECRET_KEY` 를 지정하고 `python manage.py collectstatic` · `migrate` 후 Reload
 - 테스트: `python manage.py test`
 

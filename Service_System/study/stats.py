@@ -89,6 +89,19 @@ def daily_summary(user, day):
     }
 
 
+def daily_focus_map(pairs):
+    """[(user_id, date), ...] → {(user_id, date): focus_sec}. daily_summary 와 같은 기준(세션 시작 날짜, 서버 시간대)으로
+    여러 사용자 · 날짜의 순공을 쿼리 1번에 구한다 (스터디 기록 목록 카드). 기록이 없는 날은 0.0."""
+    pairs = {(uid, day) for uid, day in pairs if uid and day}
+    if not pairs:
+        return {}
+    rows = (StudySession.objects
+            .filter(user_id__in={u for u, _ in pairs}, started_at__date__in={d for _, d in pairs})
+            .annotate(day=TruncDate('started_at')).values('user_id', 'day').annotate(focus=Sum('focus_sec')))
+    found = {(r['user_id'], r['day']): round(r['focus'] or 0.0, 3) for r in rows}
+    return {pair: found.get(pair, 0.0) for pair in pairs}
+
+
 def parse_month(raw):
     """'YYYY-MM' → 그달 1일. 형식이 틀리면 ValueError."""
     year, month = raw.split('-')
