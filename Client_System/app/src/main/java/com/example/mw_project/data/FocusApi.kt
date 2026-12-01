@@ -29,6 +29,8 @@ sealed class ApiError(val message: String) {
         (detail?.let { "\n($it)" } ?: ""))
     class Http(code: Int) : ApiError("서버 오류가 발생했습니다 (HTTP $code). 잠시 후 다시 시도해 주세요.")
     object BadResponse : ApiError("서버 응답을 해석할 수 없습니다.")
+    /** 서버가 보낸 안내 문구 ({"detail": "..."}) — 친구 · 랭킹 · 목표 화면 (sendJson) */
+    class Detail(message: String, val code: Int) : ApiError(message)
 }
 
 sealed class ApiResult<out T> {
@@ -107,11 +109,23 @@ class FocusApi(private val store: TokenStore, private val baseUrl: String = API_
     internal suspend fun <T> send(method: String, path: String, body: RequestBody?, parse: (String) -> T): ApiResult<T> =
         call(Request.Builder().url("$baseUrl$path").header("Accept", "application/json").method(method, body).build(), parse)
 
-    private suspend fun <T> call(request: Request, parse: (String) -> T): ApiResult<T> = withContext(Dispatchers.IO) {
+    /**
+     * 인증 JSON 요청 (POST/PUT/DELETE, 본문 없으면 json = null). 실패 응답에 {"detail"} 이 있으면 그 문구를
+     * ApiError.Detail 로 돌려준다 (예: 전화번호 찾기 횟수 제한 429, 만료된 초대 링크 410).
+     */
+    internal suspend fun <T> sendJson(method: String, path: String, json: String?, parse: (String) -> T): ApiResult<T> {
+        val body = json?.toRequestBody("application/json; charset=utf-8".toMediaType())
+            ?: if (method == "GET" || method == "DELETE") null else ByteArray(0).toRequestBody(null)
+        return call(Request.Builder().url("$baseUrl$path").header("Accept", "application/json").method(method, body).build(),
+            parse, detailErrors = true)
+    }
+
+    private suspend fun <T> call(request: Request, parse: (String) -> T, detailErrors: Boolean = false): ApiResult<T> = withContext(Dispatchers.IO) {
         try {
             http.newCall(request).execute().use { res ->
                 when {
                     res.code == 401 -> ApiResult.Failure(ApiError.Unauthorized)
+                    !res.isSuccessful && detailErrors -> ApiResult.Failure(detailError(res.code, res.body?.string().orEmpty()))
                     !res.isSuccessful -> ApiResult.Failure(ApiError.Http(res.code))
                     else -> ApiResult.Success(parse(res.body?.string().orEmpty()))
                 }
@@ -123,3 +137,11 @@ class FocusApi(private val store: TokenStore, private val baseUrl: String = API_
         }
     }
 }
+
+/** {"detail": "..."} → ApiError.Detail, 없으면 ApiError.Http. */
+internal fun detailError(code: Int, body: String): ApiError =
+    try {
+        JSONObject(body).optString("detail").takeIf { it.isNotBlank() }?.let { ApiError.Detail(it, code) } ?: ApiError.Http(code)
+    } catch (e: JSONException) {
+        ApiError.Http(code)
+    }

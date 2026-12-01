@@ -57,9 +57,10 @@ class AuthTest(StudyAPITestBase):
         self.client.credentials(HTTP_AUTHORIZATION='Token nope')
         self.assertEqual(self.client.get('/api/sessions/').status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_existing_blog_api_untouched(self):
+    def test_blog_api_requires_token_and_token_auth_unchanged(self):
+        self.assertEqual(self.client.get('/api_root/Post/').status_code, status.HTTP_200_OK)  # Token 있음
         self.client.credentials()
-        self.assertEqual(self.client.get('/api_root/Post/').status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get('/api_root/Post/').status_code, status.HTTP_401_UNAUTHORIZED)
         res = self.client.post('/api-token-auth/', {'username': 'me', 'password': 'pw-me-12345'})
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertIn('token', res.data)

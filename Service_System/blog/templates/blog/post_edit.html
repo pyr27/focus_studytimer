@@ -1,4 +1,5 @@
 {% extends 'study/focus_base.html' %}
+{% load study_extras %}
 
 {% block title %}{% if post %}기록 수정{% else %}기록 쓰기{% endif %} · 스터디 기록{% endblock %}
 {% block tab_records %}on{% endblock %}
@@ -14,15 +15,44 @@
     .file-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mute)}
     .buttons{display:flex;gap:8px;margin-top:6px}
     .buttons .btn{flex:1}
+    input[type=date]{border:1.5px solid var(--track);border-radius:10px;padding:9px 12px;font-family:inherit;font-size:15px;background:#fff}
+    .segs{list-style:none;display:grid;gap:8px;margin-top:6px}
+    .seg{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1.5px solid var(--track);border-radius:12px;cursor:pointer;font-size:14px}
+    .seg:hover{border-color:#C7C7F3}
+    .seg input{width:18px;height:18px;accent-color:var(--navy);flex:none}
+    .seg.on{border-color:var(--navy);background:var(--soft)}
+    .seg small{color:var(--mute);margin-left:auto;white-space:nowrap}
+    .seg-total{margin-top:8px;font-size:14px;color:var(--mute)}
+    .seg-total b{color:var(--navy)}
+    .seg-empty{font-size:14px;color:var(--mute);padding:10px 0}
 {% endblock %}
 
 {% block content %}
 <div class="card editor">
   <h2>{% if post %}기록 수정{% else %}스터디 기록 쓰기{% endif %}</h2>
-  <p class="lead">오늘 공부한 내용을 남기면 목록에 그날 순공시간과 함께 보여요.</p>
+  <p class="lead">공부한 날짜를 고르고, 그날 측정한 구간을 연결하면 목록에 측정 시간과 함께 보여요. (연결은 선택)</p>
   {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
   <form method="POST" enctype="multipart/form-data" class="post-form">
     {% csrf_token %}
+    <div class="field">
+      <label for="{{ form.study_date.id_for_label }}">{{ form.study_date.label }}</label>
+      {{ form.study_date }}
+      {{ form.study_date.errors }}
+    </div>
+    <div class="field" id="sessions-field">
+      <label>측정 구간 연결 <span class="muted" style="font-weight:400">(눌러서 여러 개 고를 수 있어요)</span></label>
+      <ul class="segs" id="segs">
+        {% for g in groups %}
+        <li><label class="seg{% if g.selected %} on{% endif %}">
+          <input type="checkbox" name="sessions" value="{{ g.key }}" data-focus="{{ g.focus_sec }}"{% if g.selected %} checked{% endif %}>
+          <span>{{ g.label }}</span>{% if g.count > 1 %}<small>{{ g.count }}개 묶음</small>{% endif %}
+        </label></li>
+        {% endfor %}
+      </ul>
+      <p class="seg-empty" id="segs-empty"{% if groups %} hidden{% endif %}>이 날은 측정 기록이 없어요. 기록은 그대로 쓸 수 있어요.</p>
+      <p class="seg-total" id="segs-total"{% if not groups %} hidden{% endif %}>선택한 구간 순공 합계 <b id="segs-sum">{{ selected_focus|duration }}</b></p>
+      {{ form.sessions.errors }}
+    </div>
     <div class="field">
       <label for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
       {{ form.title }}
@@ -50,6 +80,51 @@
 </div>
 
 <script>
+// 측정 구간: 날짜를 바꾸면 그날 본인 세션 묶음을 다시 불러오고, 고른 구간의 순공 합계를 바로 보여 준다
+(function () {
+    var dateInput = document.getElementById('{{ form.study_date.id_for_label }}');
+    var list = document.getElementById('segs'), empty = document.getElementById('segs-empty');
+    var total = document.getElementById('segs-total'), sum = document.getElementById('segs-sum');
+    function duration(sec) {  // study_extras.duration 과 같은 형식
+        var s = Math.max(0, Math.round(sec)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+        if (h && m) return h + '시간 ' + m + '분';
+        if (h) return h + '시간';
+        if (m) return m + '분';
+        return s + '초';
+    }
+    function refreshTotal() {
+        var t = 0;
+        list.querySelectorAll('input[name=sessions]').forEach(function (box) {
+            box.closest('.seg').classList.toggle('on', box.checked);
+            if (box.checked) t += parseFloat(box.dataset.focus || '0');
+        });
+        sum.textContent = duration(t);
+    }
+    list.addEventListener('change', refreshTotal);
+    if (!dateInput) return;
+    dateInput.addEventListener('change', function () {
+        if (!dateInput.value) return;
+        fetch('{% url "record_sessions" %}?date=' + encodeURIComponent(dateInput.value), {credentials: 'same-origin'})
+            .then(function (r) { return r.ok ? r.json() : {groups: []}; })
+            .then(function (data) {
+                list.innerHTML = '';
+                data.groups.forEach(function (g) {
+                    var li = document.createElement('li'), label = document.createElement('label');
+                    label.className = 'seg';
+                    var box = document.createElement('input');
+                    box.type = 'checkbox'; box.name = 'sessions'; box.value = g.key; box.dataset.focus = g.focus_sec;
+                    var text = document.createElement('span'); text.textContent = g.label;
+                    label.appendChild(box); label.appendChild(text);
+                    if (g.count > 1) { var small = document.createElement('small'); small.textContent = g.count + '개 묶음'; label.appendChild(small); }
+                    li.appendChild(label); list.appendChild(li);
+                });
+                empty.hidden = data.groups.length > 0;
+                total.hidden = data.groups.length === 0;
+                refreshTotal();
+            });
+    });
+})();
+
 // 사진 첨부 미리보기 (업로드 전, 브라우저 안에서만)
 (function () {
     var input = document.getElementById('{{ form.image.id_for_label }}');

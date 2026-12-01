@@ -1,0 +1,134 @@
+{% extends 'study/focus_base.html' %}
+
+{% block title %}친구 · Focus{% endblock %}
+{% block tab_friends %}on{% endblock %}
+
+{% block style %}
+    .grid{display:grid;gap:14px;grid-template-columns:1fr}
+    @media (min-width:760px){.grid{grid-template-columns:1fr 1fr}.span2{grid-column:span 2}}
+    .card h3{font-size:13px;color:var(--mute);font-weight:500;margin-bottom:10px}
+    .row{display:flex;gap:8px;align-items:center}
+    .row input{flex:1}
+    .list{list-style:none}
+    .list li{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px dashed var(--track)}
+    .list li:last-child{border-bottom:0}
+    .list .name{flex:1;font-weight:700}
+    .list form{display:inline}
+    .btn.sm{padding:5px 10px;font-size:13px}
+    .empty{color:var(--mute);font-size:14px;padding:6px 0}
+    .note{font-size:12px;color:var(--mute);margin-top:8px}
+    .result{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--soft);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .result .name{flex:1;font-weight:900;color:var(--navy)}
+    .invite{display:flex;gap:8px;margin-top:10px}
+    .invite input{flex:1;font-size:13px}
+    .count{display:inline-block;min-width:20px;text-align:center;background:var(--navy);color:#fff;border-radius:999px;font-size:11px;padding:1px 6px;margin-left:4px}
+{% endblock %}
+
+{% block content %}
+<h2>친구</h2>
+<p class="lead">친구가 되면 서로의 오늘 · 이번 주 순공시간 랭킹을 볼 수 있어요. 기록 · 세션 내용은 보이지 않아요.</p>
+
+<div class="grid">
+  <section class="card">
+    <h3>전화번호로 친구 찾기</h3>
+    <form method="post" action="{% url 'friends-action' 'search' %}" class="row">{% csrf_token %}
+      <input type="tel" name="phone" placeholder="010-1234-5678" aria-label="친구 전화번호" required autocomplete="off">
+      <button class="btn solid" type="submit">찾기</button>
+    </form>
+    <p class="note">번호가 정확히 같을 때만 찾아요. 1시간에 {{ search_limit }}번까지 (남은 횟수 {{ searches_left }}번)</p>
+    {% if result %}
+    <div class="result" role="status">
+      {% if not result.found %}
+        <span>그 번호로 가입한 사용자가 없어요.</span>
+      {% elif result.relation == 'self' %}
+        <span class="name">{{ result.display_name }}</span><span>내 번호예요.</span>
+      {% elif result.relation == 'friends' %}
+        <span class="name">{{ result.display_name }}</span><span class="pill g">이미 친구</span>
+      {% elif result.relation == 'sent' %}
+        <span class="name">{{ result.display_name }}</span><span class="pill m">요청 보냄</span>
+      {% else %}
+        <span class="name">{{ result.display_name }}</span>
+        <form method="post" action="{% url 'friends-action' 'request' %}">{% csrf_token %}
+          <input type="hidden" name="target" value="{{ result.target }}">
+          <button class="btn solid sm" type="submit">{% if result.relation == 'received' %}요청 수락{% else %}친구 요청{% endif %}</button>
+        </form>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h3>초대 링크</h3>
+    <p class="empty">링크를 받은 사람이 로그인해서 수락하면 바로 친구가 돼요. {{ invite_days }}일 뒤 만료, 한 번만 쓸 수 있어요.</p>
+    {% if invite %}
+    <div class="invite">
+      <input type="text" id="invite-url" value="{{ invite.url }}" readonly aria-label="초대 링크">
+      <button class="btn solid sm" type="button" id="copy-invite">복사</button>
+    </div>
+    <p class="note" id="copy-msg" role="status">{{ invite.expires_at }} 까지 쓸 수 있어요.</p>
+    {% endif %}
+    <form method="post" action="{% url 'friends-action' 'invite' %}" style="margin-top:10px">{% csrf_token %}
+      <button class="btn" type="submit">{% if invite %}새 링크 만들기{% else %}초대 링크 만들기{% endif %}</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h3>받은 요청 {% if received %}<span class="count">{{ received|length }}</span>{% endif %}</h3>
+    {% if received %}
+    <ul class="list">
+      {% for r in received %}
+      <li><span class="name">{{ r.display_name }}</span>
+        <form method="post" action="{% url 'friends-item-action' r.id 'accept' %}">{% csrf_token %}<button class="btn solid sm" type="submit">수락</button></form>
+        <form method="post" action="{% url 'friends-item-action' r.id 'reject' %}">{% csrf_token %}<button class="btn sm" type="submit">거절</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="empty">받은 요청이 없어요.</p>{% endif %}
+    {% if sent %}
+    <h3 style="margin-top:14px">보낸 요청</h3>
+    <ul class="list">
+      {% for r in sent %}
+      <li><span class="name">{{ r.display_name }}</span><span class="pill m">수락 기다리는 중</span>
+        <form method="post" action="{% url 'friends-item-action' r.id 'remove' %}">{% csrf_token %}<button class="btn sm" type="submit">취소</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h3>친구 목록 ({{ friends|length }}명)</h3>
+    {% if friends %}
+    <ul class="list">
+      {% for f in friends %}
+      <li><span class="name">{{ f.display_name }}</span>
+        <form method="post" action="{% url 'friends-item-action' f.id 'remove' %}" onsubmit="return confirm('{{ f.display_name|escapejs }} 님을 친구에서 삭제할까요?')">{% csrf_token %}
+          <button class="btn danger sm" type="submit">삭제</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="empty">아직 친구가 없어요. 전화번호로 찾거나 초대 링크를 보내 보세요.</p>{% endif %}
+  </section>
+
+  <section class="card span2">
+    <h3>내 전화번호 (나만 보여요)</h3>
+    <form method="post" action="{% url 'friends-action' 'phone' %}" class="row">{% csrf_token %}
+      <input type="tel" name="phone" value="{{ my_phone|default:'' }}" placeholder="010-1234-5678" aria-label="내 전화번호" required>
+      <button class="btn" type="submit">{% if my_phone %}변경{% else %}등록{% endif %}</button>
+    </form>
+    <p class="note">{% if my_phone %}친구가 이 번호로 나를 찾을 수 있어요. 다른 사람에게는 번호가 보이지 않아요.{% else %}번호를 등록하면 친구가 번호로 나를 찾을 수 있어요.{% endif %}</p>
+  </section>
+</div>
+
+{% if invite %}
+<script>
+document.getElementById('copy-invite').addEventListener('click', function () {
+  var input = document.getElementById('invite-url'), msg = document.getElementById('copy-msg');
+  function done() { msg.textContent = '링크를 복사했어요. 친구에게 보내 주세요.'; }
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(input.value).then(done, function () { input.select(); document.execCommand('copy'); done(); });
+  } else { input.select(); document.execCommand('copy'); done(); }
+});
+</script>
+{% endif %}
+{% endblock %}

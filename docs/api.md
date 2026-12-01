@@ -5,7 +5,7 @@ Base: `https://pyr.pythonanywhere.com` · 인증: `Authorization: Token <token>`
 | Method | Path | 설명 | 권한 |
 |---|---|---|---|
 | POST | `/api-token-auth/` | username/password → token | - |
-| GET/POST/PUT/PATCH/DELETE | `/api_root/Post/` | 게시글 = 웹 '스터디 기록' · 앱 '기록' 탭 (기존, 이름만 변경) | ⚠ 현재 권한 검사 없음 — 인증 없이도 목록 · 생성(author 지정 시) · 수정 · 삭제 가능. Token 이 있으면 작성자 자동 지정 |
+| GET/POST/PUT/PATCH/DELETE | `/api_root/Post/` | 게시글 = 웹 '스터디 기록' · 앱 '기록' 탭 · Edge `UPLOAD_POSTS` 게시 (예전 필드 그대로 + 읽기 전용 `study_date` · `sessions` · `sessions_focus_sec`) | **Token 필수**, 본인 글만 조회 · 수정 · 삭제 (다른 사람 글은 404), 작성자 = Token 사용자 (본문의 `author` 는 무시) |
 | POST | `/api/sessions/` | 세션 생성 `{client_uuid, started_at, ended_at, present_sec, distracted_sec}` (멱등) ✅ | owner |
 | GET | `/api/sessions/?date=YYYY-MM-DD` · `/api/sessions/{id}/` | 내 세션 목록 / 1건 ✅ | owner |
 | POST | `/api/events/` | 상태 전이 이벤트 `{type, at, session_uuid?}` ✅ | owner |
@@ -15,13 +15,14 @@ Base: `https://pyr.pythonanywhere.com` · 인증: `Authorization: Token <token>`
 | GET/PUT | `/api/status/` | Edge 실시간 상태 보고(PUT, 5초) · 조회(GET, 15초 무보고 → OFFLINE) ✅ | owner |
 | GET | `/api/stats/weekly/?week=` | 요일별 집계 + 시간대 히스토그램 | owner |
 | GET | `/api/stats/monthly/?month=` | 날짜별 focus_sec (달력 히트맵용) + 뱃지 | owner |
-| GET/PUT | `/api/goals/` | 일/주/월 목표 | owner |
-| GET | `/api/badges/` | 획득 뱃지, 현재 스트릭 | owner |
-| GET/POST/PUT | `/api/notes/?date=` | 날짜별 공부 기록 (content, image, tags) | owner |
-| GET/POST | `/api/friends/` | 친구 목록 / 요청 `{username}` | owner |
-| POST | `/api/friends/{id}/accept/` | 수락 | 대상자 |
-| GET | `/api/ranking/?period=day\|week&scope=friends\|all` | 순공시간 랭킹 + `studying_now` 플래그 (cache 60s, 30/min) | 로그인 |
-| GET | `/api/me/` | 프로필, 현재 상태(PRESENT/...) | owner |
+| GET/PUT | `/api/goal/` | 일일 목표 · 오늘 달성률 `{goal_sec, focus_sec, rate, achieved, streak}` ✅ | owner |
+| GET | `/api/badges/` | 뱃지 3종 (받은 것 · 아직) + 연속 달성 일수 ✅ | owner |
+| GET/POST/PUT | `/api/notes/?date=` | 날짜별 오늘의 메모 (content, image, tags) ✅ | owner |
+| GET | `/api/friends/` | 내 번호(본인만) · 친구 · 받은/보낸 요청 ✅ | owner |
+| POST | `/api/friends/search/` | 전화번호로 찾기 (정확히 일치, 표시 이름만, 1시간 10번) ✅ | 로그인 |
+| POST | `/api/friends/requests/` · `/requests/{id}/accept/` · `/requests/{id}/reject/` · DELETE `/api/friends/{id}/` | 요청 · 수락 · 거절 · 삭제 ✅ | 당사자 |
+| POST · GET | `/api/friends/invites/` · `/invites/{token}/` · `/invites/{token}/accept/` | 초대 링크 ✅ | 로그인 |
+| GET | `/api/ranking/?period=day\|week` | 나 + 친구 순공 랭킹 (표시 이름 · 순공만, cache 60s) ✅ | 로그인 |
 
 ✅ = 구현됨. 나머지는 초안.
 
@@ -82,7 +83,7 @@ Content-Type: application/json
 같은 사용자가 같은 (`session_uuid`, `type`, `at`) 를 다시 보내면 새로 만들지 않고 기존 건을 **200 OK** 로 반환 (Edge 오프라인 큐 재전송 안전, `session_uuid` 가 있을 때만)
 
 ### `GET /api/stats/daily/?date=2026-11-28` — 하루 집계
-`date` 생략 시 오늘 (Asia/Seoul). 그날 시작한 내 세션의 합계. `focus_rate = focus_sec / present_sec` (재석 0 이면 0).
+`date` 생략 시 오늘 (Asia/Seoul). 그날 시작한 내 세션의 합계. `focus_rate = focus_sec / present_sec` (착석 0 이면 0, `present_sec` = 착석 시간).
 ```json
 200 OK
 {"date": "2026-11-28", "present_sec": 5400.0, "distracted_sec": 600.0, "focus_sec": 4800.0,
@@ -191,10 +192,93 @@ image=<note.jpg>
 - 검증 (400): 같은 날짜 중복 `{"date": [...]}` · 태그는 문자열 목록, 최대 10개 · 40자 이하 (앞뒤 공백 · 빈 값 · 중복은 정리) · 사진은 이미지 파일 5MB 이하
 - 사진 파일 이름은 무작위(`notes/<user id>/<uuid>.jpg`) — 원래 파일 이름 · 날짜가 URL 에 드러나지 않음
 
-## 응답 예시 (목표) — `/api/stats/daily/` + 목표 (S3 이후)
+## 회원가입 · 계정
+- 웹 `/signup/`: 아이디 · 비밀번호 · 전화번호(필수) → **바로 로그인된 상태로 대시보드** (관리자 승인 없음)
+- 전화번호: 휴대폰 형식(`01[016789]` + 7~8자리)만, 숫자로 정규화해 저장(`01012345678`), 같은 번호로 두 번 가입 불가
+- 전화번호는 본인 친구 화면(`my_phone`)에만 나오고, 다른 사용자 화면 · 어떤 API 응답 · 관리자 목록(가린 값)에도 나오지 않는다
+- 앱 · Edge 로그인은 그대로 `POST /api-token-auth/`
+
+## 친구 (S4)
+공통: Token(앱) 또는 세션(웹), 본인 관계만. 응답의 `id` 는 **관계 id** — 사용자 id · 전화번호는 내보내지 않는다.
+
+### `GET /api/friends/`
 ```json
-{"date":"2026-12-05","present_sec":14520,"distracted_sec":720,"focus_sec":13800,"sessions":4,"focus_rate":0.95,"goal_sec":14400,"goal_met":false}
+{"my_phone": "010-1111-0000", "searches_left": 9,
+ "friends": [{"id": 7, "display_name": "ann", "since": "2026-12-01T10:00:00+09:00"}],
+ "received": [{"id": 9, "display_name": "bob", "created_at": "…"}], "sent": []}
 ```
+
+### `POST /api/friends/search/` `{phone}` — 전화번호로 찾기
+- 정확히 일치할 때만 (`010-1234-5678` · `01012345678` 같은 번호로 본다). 결과는 표시 이름(아이디)만
+- 요청을 보낼 때 쓰는 `target` = 서명된 값 (10분 유효) — 사용자 id 를 노출하지 않으려고
+- 사용자당 1시간에 10번 → 넘으면 **429** `{"detail", "code": "rate_limited"}` + `Retry-After`. 형식이 틀린 입력(400)은 횟수에 안 넣음
+```json
+{"found": true, "display_name": "ann", "relation": null, "target": "eyJ1Ijo…", "searches_left": 9}
+{"found": false, "searches_left": 8}
+```
+`relation`: `null` · `self` · `friends` · `sent`(내가 보냄) · `received`(상대가 보냄 — 요청하면 바로 친구)
+
+### 요청 · 수락 · 거절 · 삭제
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| POST | `/api/friends/requests/` `{target}` | 친구 요청 (201 `{id, status: pending\|accepted, display_name}`) |
+| POST | `/api/friends/requests/{id}/accept/` | 받은 사람만 수락 (그 외 404) |
+| POST | `/api/friends/requests/{id}/reject/` | 받은 사람만 거절 → 204 |
+| DELETE | `/api/friends/{id}/` | 친구 삭제 · 보낸 요청 취소 (양쪽) → 204 |
+| PUT | `/api/friends/phone/` `{phone}` | 내 전화번호 등록 · 변경 (예전 계정용, 다른 계정 번호면 400) |
+
+### 초대 링크
+- `POST /api/friends/invites/` → 201 `{token, url, expires_at}` — token 은 `secrets.token_urlsafe(32)`, **3일 뒤 만료 · 한 번만** 사용
+- `GET /api/friends/invites/{token}/` → `{inviter, expires_at, mine}` · 만료 · 사용됨이면 **410**, 없으면 404
+- `POST /api/friends/invites/{token}/accept/` → 수락한 사람과 만든 사람이 바로 친구
+- 웹: `url` = `/friends/invite/{token}/` (비로그인이면 로그인 · 가입 뒤 이 화면으로 돌아옴)
+
+## 친구 랭킹 (#21) — `GET /api/ranking/?period=day|week`
+- **나 + 수락된 친구만**. 요청 중 · 친구 아닌 사람의 기록은 어떤 경로로도 나오지 않는다
+- day = 오늘, week = 이번 주 월요일 ~ 오늘 (Asia/Seoul, 세션 시작 날짜 기준 — 일 집계와 같은 규칙)
+- 같은 순공이면 같은 순위 (1, 1, 3). 캐시 60초 (`X-Cache`), 키에 참가자와 각자의 집계 세대 번호 → 친구 새 세션 · 친구 끊기 즉시 반영
+```json
+{"period": "week", "start": "2026-11-30", "end": "2026-12-01", "my_rank": 2, "total": 4,
+ "entries": [{"rank": 1, "display_name": "demo_minsu", "focus_sec": 35400.0, "me": false},
+             {"rank": 2, "display_name": "demo", "focus_sec": 15900.0, "me": true}]}
+```
+
+## 목표 · 뱃지 (#20)
+### `GET /api/goal/` · `PUT /api/goal/` `{daily_focus_sec}`
+- 목표는 오늘부터 적용 (지난 날은 그때의 목표로 판정). 10분 ~ 16시간, `null` · `0` = 목표 해제
+- `rate` = 순공 ÷ 목표 (1 을 넘을 수 있음, 목표 없으면 null) — 홈 · 대시보드 원형 차트 (목표 없으면 집중도)
+```json
+{"date": "2026-12-01", "goal_sec": 9000, "focus_sec": 7560.0, "rate": 0.84, "achieved": false, "streak": 3}
+```
+### `GET /api/badges/` — 서버가 판정 (세션 저장 · 목표 변경 · 조회 때), 한 번 받으면 유지
+| code | 이름 | 조건 |
+|---|---|---|
+| `first_session` | 첫 측정 | 세션 1개 이상 |
+| `streak3` | 3일 연속 목표 달성 | 그날의 목표를 3일 연속 채움 |
+| `total10h` | 누적 10시간 | 순공 합계 10시간 이상 |
+```json
+{"badges": [{"code": "first_session", "name": "첫 측정", "description": "…", "earned": true, "earned_at": "…"}, …], "streak": 3}
+```
+
+## 스터디 기록 ↔ 측정 구간
+- 웹 작성 · 수정 화면에서 공부한 날짜(기본 오늘)를 고르면 그날 본인 세션을 **10분 이하 간격 묶음**으로 보여 주고, 묶음 단위로 여러 개 연결 (선택 항목)
+- 본인 세션 · 고른 날짜의 세션만 연결 가능 (다른 사람 세션 id 는 400 폼 오류). 그날 세션이 없으면 안내만 하고 글은 저장
+- `GET /records/sessions/?date=YYYY-MM-DD` (웹 세션 로그인) → 그날 묶음 `{"date", "groups": [{"key": "12,13", "label": "16:02 ~ 17:58 · 순공 1시간 52분 · 딴짓 4분", "focus_sec", "count"}]}`
+- `/api_root/Post/` 응답에 읽기 전용으로 추가 (POST · PATCH 로는 바꿀 수 없음, 예전 호출 그대로):
+```json
+{"id": 7, "...": "예전 필드 그대로", "study_date": "2026-12-01", "sessions_focus_sec": 6720.0,
+ "sessions": [{"id": 12, "started_at": "2026-12-01T16:02:00+09:00", "ended_at": "2026-12-01T16:40:00+09:00", "focus_sec": 2220.0}]}
+```
+- 목록(웹 `/records/` · 앱 기록 탭): 날짜별 묶음(공부한 날짜, 없으면 게시일) · "12월 1일 · 16:02~17:58 · 순공 1시간 52분" → 제목 → 내용 3줄, 사진은 있을 때만 작은 썸네일
+
+## 데모 데이터
+```bash
+DEMO_PASSWORD=<비밀번호> python manage.py seed_demo --friend-of <내 아이디>   # 비밀번호는 환경변수 또는 실행 중 입력
+python manage.py seed_demo --reset                                            # 데모 계정과 그 데이터만 삭제
+```
+- 계정 `demo_friend1` · `demo_friend2` (전화번호는 번호 형식이 아닌 값 → 친구 찾기에 안 나옴)
+- 각자 최근 7일 세션(하루 1~4시간, 딴짓 포함, 쉬는 날 1~2일) + 스터디 기록 2~3건(그날 세션 연결). 여러 번 실행해도 중복 없음
+- `--friend-of` 사용자와는 **친구 관계만** 맺고 그 사용자의 세션 · 기록 · 목표 · 통계는 만들거나 고치지 않는다
 
 ## 오류 규약
 - 401 토큰 없음/무효 · 403 권한 없음 · 404 타인 리소스(존재 숨김) · 429 스로틀 · 400 검증 실패(`{"field":["msg"]}`)

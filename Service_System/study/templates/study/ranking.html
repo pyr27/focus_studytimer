@@ -1,0 +1,53 @@
+{% extends 'study/focus_base.html' %}
+{% load study_extras %}
+
+{% block title %}랭킹 · Focus{% endblock %}
+{% block tab_ranking %}on{% endblock %}
+
+{% block style %}
+    .seg{display:inline-flex;background:var(--track);border-radius:12px;padding:3px;margin-bottom:14px}
+    .seg a{padding:6px 16px;border-radius:10px;font-size:14px;font-weight:700;color:var(--mute)}
+    .seg a.on{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+    .seg a:hover{text-decoration:none}
+    .rank{list-style:none}
+    .rank li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px dashed var(--track)}
+    .rank li:last-child{border-bottom:0}
+    .rank .no{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:14px;background:var(--track);color:var(--mute);flex:none}
+    .rank .no.r1{background:#FFB020;color:#fff}.rank .no.r2{background:#C0C6D4;color:#fff}.rank .no.r3{background:#D59A6A;color:#fff}
+    .rank .who{flex:1;min-width:0}
+    .rank .who b{font-size:15px;color:var(--ink)}
+    .rank .me{background:var(--soft);border-radius:12px;padding-left:8px;padding-right:8px;border-bottom-color:transparent}
+    .track{height:8px;background:var(--track);border-radius:6px;overflow:hidden;margin-top:6px}
+    .track i{display:block;height:100%;background:linear-gradient(90deg,#5B5BD6,#22C55E)}
+    .time{font-weight:900;color:var(--navy);font-size:15px;white-space:nowrap}
+    .sum{font-size:14px;color:var(--mute);margin-bottom:6px}
+{% endblock %}
+
+{% block content %}
+<h2>친구 랭킹</h2>
+<p class="lead">나와 친구의 순공시간만 비교해요. 다른 사람의 기록 · 세션 내용은 보이지 않아요.</p>
+
+<nav class="seg" aria-label="기간">
+  <a href="?period=day" class="{% if period == 'day' %}on{% endif %}"{% if period == 'day' %} aria-current="page"{% endif %}>오늘</a>
+  <a href="?period=week" class="{% if period == 'week' %}on{% endif %}"{% if period == 'week' %} aria-current="page"{% endif %}>이번 주</a>
+</nav>
+
+<section class="card">
+  <p class="sum">{% if period == 'day' %}오늘{% else %}{{ start|date:"n월 j일" }} ~ 오늘{% endif %} · {{ data.total }}명 중 <strong>{{ data.my_rank }}위</strong></p>
+  <ol class="rank">
+    {% for e in data.entries %}
+    <li class="{% if e.me %}me{% endif %}">
+      <span class="no {% if e.rank <= 3 and e.focus_sec %}r{{ e.rank }}{% endif %}">{{ e.rank }}</span>
+      <div class="who">
+        <b>{{ e.display_name }}</b>{% if e.me %} <span class="pill b">나</span>{% endif %}
+        <div class="track" aria-hidden="true"><i style="width:{{ e.bar }}%"></i></div>
+      </div>
+      <span class="time">{{ e.focus_sec|duration }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if not has_friends %}
+  <p class="note" style="margin-top:12px;font-size:14px;color:var(--mute)">아직 친구가 없어요. <a href="{% url 'friends' %}">친구를 추가</a>하면 함께 비교할 수 있어요.</p>
+  {% endif %}
+</section>
+{% endblock %}

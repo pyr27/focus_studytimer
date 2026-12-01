@@ -46,7 +46,8 @@ class DashboardTest(TestCase):
         self.assertIn('오늘의 Focus', html)
         self.assertIn('50분', html)          # 순공 duration
         self.assertIn('딴짓 10분', html)     # 세션 딴짓 pill
-        self.assertNotIn('2시간', html)      # 타인 세션(2시간) 미노출
+        # 타인 세션(2시간) 미노출 (목표 선택 상자의 '2시간' 옵션은 상관없음)
+        self.assertNotIn('<b>2시간</b>', html)
 
     def test_empty_state(self):
         self.client.force_login(self.me)

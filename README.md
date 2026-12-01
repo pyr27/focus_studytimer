@@ -18,7 +18,7 @@ YOLOv5 + 온디바이스 얼굴 식별로 **등록 사용자가 실제로 앉아
 ## 일정 (제출 12/8)
 | 마일스톤 | 기간 | 목표 |
 |---|---|---|
-| M1 최소 기능 | 11/24 – 12/1 | 재석·딴짓 측정 + 정답 비교 검증 도구 + 세션 API + 앱 홈 + PA 배포 |
+| M1 최소 기능 | 11/24 – 12/1 | 착석·딴짓 측정 + 정답 비교 검증 도구 + 세션 API + 앱 홈 + PA 배포 |
 | M2 완성도 | 12/2 – 12/7 | 튜닝·예외 보완, 오프라인 큐, 집계·달력·기록, 최종 실험·보고서 |
 
 핵심: **측정한 순공시간이 실제(직접 기록한 정답)와 얼마나 맞는가**를 수치로 검증 (`Edge_System/` 프레임 로그 · `gt_logger.py` · `evaluate.py`)
@@ -38,7 +38,8 @@ python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver 0.0.0.0:8000
 ```
-- 웹 화면: `/` 서비스 소개(로그인 상태면 대시보드로) · `/accounts/login/` · `/signup/` · `/dashboard/` · `/records/` 스터디 기록 (공통평가 02 블로그를 바꾼 것, 예전 `/blog/` 는 `/records/` 로 이동)
+- 웹 화면: `/` 서비스 소개(로그인 상태면 대시보드로) · `/accounts/login/` · `/signup/`(가입하면 바로 로그인) · `/dashboard/`(목표 · 뱃지) · `/records/` 스터디 기록(본인 글만, 예전 `/blog/`) · `/ranking/` 친구 랭킹 · `/friends/` 친구
+- 데모 데이터: `python manage.py seed_demo --friend-of <내 아이디>` — 데모 친구 2명 · 7일 세션 · 기록 (비밀번호는 `DEMO_PASSWORD` 환경변수 또는 입력, `--reset` 으로 삭제)
 - 배포(Pythonanywhere): WSGI 설정 파일에서 `DJANGO_SECRET_KEY` 를 지정하고 `python manage.py collectstatic` · `migrate` 후 Reload
 - 테스트: `python manage.py test`
 
