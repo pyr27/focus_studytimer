@@ -1,7 +1,9 @@
 from django.contrib import messages
+from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
@@ -113,14 +115,17 @@ def signup(request):
     if request.method == "POST":
         form = SignupForm(request.POST)
         if form.is_valid():
-            # 관리자 승인 전까지는 로그인할 수 없도록 비활성 상태로 생성
-            user = form.save(commit=False)
-            user.is_active = False
-            user.save()
-            Profile.objects.create(user=user, phone=form.cleaned_data['phone'])
-            messages.success(request, "가입 신청이 완료되었습니다. 관리자 승인 후 로그인할 수 있습니다.")
-            # 대시보드로 보낸다 — 승인 전이라 로그인 화면(next=/dashboard/)이 뜨고, 승인 뒤 로그인하면 바로 대시보드
-            return redirect('dashboard')
+            # 가입 즉시 사용 (관리자 승인 절차 없음) → 로그인 상태로 대시보드
+            try:
+                with transaction.atomic():
+                    user = form.save()
+                    Profile.objects.create(user=user, phone=form.cleaned_data['phone'])
+            except IntegrityError:  # 동시에 같은 번호로 가입한 경우 (폼 검사와 저장 사이)
+                form.add_error('phone', '이미 가입된 전화번호예요. 내 계정이라면 로그인해 주세요.')
+            else:
+                login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+                messages.success(request, f'{user.username} 님, 가입을 환영해요! PC 에서 Edge 를 켜고 측정을 시작해 보세요.')
+                return redirect('dashboard')
     else:
         form = SignupForm()
     return render(request, 'registration/signup.html', {'form': form})

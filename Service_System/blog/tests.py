@@ -130,13 +130,14 @@ class BlogWebTestCase(TestCase):
         self.assertEqual(self.old.title, '수정됨')
         self.assertEqual(self.old.author, self.owner)
 
-    def test_signup_creates_inactive_user_pending_approval(self):
+    def test_signup_creates_active_user_logged_in(self):
         res = self.client.post('/signup/', {
             'username': 'newbie', 'password1': 'Str0ng!pass', 'password2': 'Str0ng!pass',
             'phone': '010-1234-5678',
         }, follow=True)
-        self.assertContains(res, "관리자 승인")
+        self.assertContains(res, "가입을 환영해요")
+        self.assertNotContains(res, "승인")
         user = User.objects.get(username='newbie')
-        self.assertFalse(user.is_active)
-        self.assertEqual(user.profile.phone, '010-1234-5678')
-        self.assertFalse(self.client.login(username='newbie', password='Str0ng!pass'))
+        self.assertTrue(user.is_active)
+        self.assertEqual(user.profile.phone, '01012345678')  # 숫자만 저장
+        self.assertEqual(int(self.client.session['_auth_user_id']), user.pk)

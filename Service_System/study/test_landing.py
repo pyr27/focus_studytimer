@@ -47,13 +47,11 @@ class LandingTest(TestCase):
         self.client.login(username='me', password='pw-me-12345')
         self.assertRedirects(self.client.post('/accounts/logout/'), '/')
 
-    def test_signup_goes_to_dashboard_then_login_until_approved(self):
+    def test_signup_logs_in_and_goes_to_dashboard(self):
         res = self.client.post('/signup/', {'username': 'newbie', 'password1': 'Str0ng!pass',
                                             'password2': 'Str0ng!pass', 'phone': '010-1234-5678'})
-        self.assertRedirects(res, '/dashboard/', fetch_redirect_response=False)
-        res = self.client.get('/dashboard/', follow=True)  # 승인 전(비활성) → 로그인 화면 + 안내
-        self.assertEqual('/accounts/login/?next=/dashboard/', res.redirect_chain[-1][0])
-        self.assertContains(res, '관리자 승인')
+        self.assertRedirects(res, '/dashboard/')  # 승인 절차 없이 바로 로그인된 대시보드
+        self.assertContains(self.client.get('/dashboard/'), 'newbie')
 
     def test_login_and_signup_use_focus_style(self):
         for url in ('/accounts/login/', '/signup/'):

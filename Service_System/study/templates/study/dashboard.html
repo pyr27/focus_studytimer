@@ -60,6 +60,7 @@
     .switch::after{content:'';position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
     .switch[aria-checked="true"]{background:var(--green)}.switch[aria-checked="true"]::after{left:26px}
     .switch:focus-visible{outline:3px solid #C7C7F3;outline-offset:2px}
+    .flash{background:#E3F5EA;color:#15803D;font-size:14px;font-weight:700;padding:12px 18px}
     /* 상단 메뉴 [대시보드] [스터디 기록] (study/focus_base.html 과 같은 모양) */
     .topnav{max-width:960px;margin:0 auto 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .brand{font-size:18px;font-weight:900;color:var(--ink);margin-right:6px}.brand b{color:var(--navy)}
@@ -93,6 +94,7 @@
   </header>
 
   <main class="wrap">
+    {% for message in messages %}<div class="card span2 flash" role="status">{{ message }}</div>{% endfor %}
     <section class="card span2 measure">
       <div class="row">
         <div>

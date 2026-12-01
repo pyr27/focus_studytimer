@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 class Post(models.Model):
@@ -21,9 +22,15 @@ class Post(models.Model):
 
 
 class Profile(models.Model):
-    # 회원가입 신청 시 입력한 전화번호 (관리자 승인 참고용)
+    """회원가입 때 받은 전화번호 (숫자만, blog/phone.py). 친구 찾기 · 중복 가입 방지에만 쓰고 본인 외에는 보여 주지 않는다."""
     user = models.OneToOneField('auth.User', on_delete=models.CASCADE)
-    phone = models.CharField(max_length=20)
+    phone = models.CharField(max_length=20, blank=True)
+
+    class Meta:
+        constraints = [
+            # 같은 번호로 두 번 가입 불가 (빈 값은 예외: 관리자가 만든 계정 · 정규화 중 겹친 예전 번호)
+            models.UniqueConstraint(fields=['phone'], condition=~Q(phone=''), name='unique_profile_phone'),
+        ]
 
     def __str__(self):
-        return f"{self.user.username} ({self.phone})"
+        return self.user.username  # 전화번호는 넣지 않는다 (관리자 화면 · 로그에 노출 방지)

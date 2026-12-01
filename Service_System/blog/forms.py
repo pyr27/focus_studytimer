@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
-from .models import Post
+from .models import Post, Profile
+from .phone import normalize_phone
 
 class PhotoInput(forms.ClearableFileInput):
     """사진 입력 — 동작은 ClearableFileInput 그대로, 화면 문구만 한국어 (Currently / Change / Clear)."""
@@ -31,10 +32,11 @@ class LoginForm(AuthenticationForm):
 
 
 class SignupForm(UserCreationForm):
-    phone = forms.RegexField(
-        label="전화번호",
-        regex=r'^[0-9\-]{9,13}$',
-        error_messages={'invalid': "숫자와 '-'만 입력해주세요. (예: 010-1234-5678)"},
+    phone = forms.CharField(
+        label='전화번호', max_length=20,
+        help_text='친구가 내 번호로 나를 찾을 때만 써요. 다른 사람에게는 보이지 않아요.',
+        widget=forms.TextInput(attrs={'type': 'tel', 'autocomplete': 'tel', 'placeholder': '010-1234-5678'}),
+        error_messages={'required': '전화번호를 입력해 주세요.'},
     )
 
     class Meta(UserCreationForm.Meta):
@@ -48,3 +50,9 @@ class SignupForm(UserCreationForm):
         self.fields['password1'].label = '비밀번호'
         self.fields['password2'].label = '비밀번호 확인'
         self.fields['password2'].help_text = '확인을 위해 같은 비밀번호를 한 번 더 입력하세요.'
+
+    def clean_phone(self):
+        phone = normalize_phone(self.cleaned_data['phone'])
+        if Profile.objects.filter(phone=phone).exists():
+            raise forms.ValidationError('이미 가입된 전화번호예요. 내 계정이라면 로그인해 주세요.', code='duplicate')
+        return phone
