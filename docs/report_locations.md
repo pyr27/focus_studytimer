@@ -51,11 +51,15 @@
 |---|---|---|---|
 | `Service_System/mysite/urls.py` | `home` | 11 | 첫 화면 `/` → `study.web.landing` |
 | `Service_System/mysite/urls.py` | `api-token-auth/` | 13 | 토큰 발급 (`obtain_auth_token`) |
-| `Service_System/blog/urls.py` | `post_list` | 9 | 게시글 목록 주소 `/blog/` (url name 유지) |
-| `Service_System/blog/views.py` | `post_list` | 20 | 게시글 목록 (공통평가 02) |
-| `Service_System/blog/views.py` | `post_delete` | 68 | 게시글 삭제 (`@login_required` 67) |
-| `Service_System/blog/views.py` | `signup` | 77 | 회원가입 (비활성 생성 → 관리자 승인, 완료 후 `/dashboard/`) |
-| `Service_System/blog/views.py` | `IntruderImage` | 96 | 게시글 REST API `/api_root/Post/` |
+| `Service_System/blog/urls.py` | `post_list` | 10 | 스터디 기록 목록 주소 `/records/` (예전 블로그, url name 유지) |
+| `Service_System/blog/urls.py` | `blog_redirect` | 11 | 예전 주소 `/blog/` → `/records/` 이동 (검색어 유지) |
+| `Service_System/blog/views.py` | `attach_day_focus` | 29 | 스터디 기록 카드에 그날 작성자 순공 붙이기 (`study.stats.daily_focus_map`) |
+| `Service_System/blog/views.py` | `default_title` | 41 | 작성 화면 제목 기본값 '12월 1일 공부 기록' |
+| `Service_System/blog/views.py` | `post_list` | 52 | 스터디 기록 카드 목록 · 검색 · 12개씩 페이지 (공통평가 02 게시글) |
+| `Service_System/blog/views.py` | `post_new` | 74 | 기록 쓰기 (`@login_required` 73) |
+| `Service_System/blog/views.py` | `post_delete` | 103 | 기록 삭제 — 작성자 · 관리자만 (`@login_required` 102) |
+| `Service_System/blog/views.py` | `signup` | 112 | 회원가입 (비활성 생성 → 관리자 승인, 완료 후 `/dashboard/`) |
+| `Service_System/blog/views.py` | `IntruderImage` | 131 | 게시글 REST API `/api_root/Post/` (Edge · 앱 스터디 기록 탭) |
 | `Service_System/study/models.py` | `StudySession` | 9 | 공부 세션 (present · distracted · focus 초, client_uuid 유일) |
 | `Service_System/study/models.py` | `MeasureState` | 33 | 사용자별 측정 시작/종료 상태 · Edge 실시간 상태 |
 | `Service_System/study/models.py` | `FocusEvent` | 64 | 상태 전이 이벤트 |
@@ -73,7 +77,8 @@
 | `Service_System/study/stats.py` | `invalidate_stats` | 32 | 사용자 집계 캐시 무효화 |
 | `Service_System/study/stats.py` | `cached_stats` | 36 | 집계 60초 캐시 (HIT / MISS) |
 | `Service_System/study/stats.py` | `live_status` | 47 | 실시간 측정 상태 (15초 넘게 보고 없으면 OFFLINE) |
-| `Service_System/study/stats.py` | `monthly_summary` | 100 | 월 집계 (날짜별 순공, 빈 날 0) |
+| `Service_System/study/stats.py` | `daily_focus_map` | 92 | 여러 사용자 · 날짜의 순공을 쿼리 1번으로 (스터디 기록 카드, `daily_summary` 와 같은 기준) |
+| `Service_System/study/stats.py` | `monthly_summary` | 113 | 월 집계 (날짜별 순공, 빈 날 0) |
 | `Service_System/study/signals.py` | `_invalidate_user_stats` | 12 | 세션 저장 · 삭제 시 캐시 무효화 (`@receiver` 10–11) |
 | `Service_System/study/web.py` | `landing` | 15 | 첫 화면: 비로그인 → 서비스 소개, 로그인 → `/dashboard/` |
 | `Service_System/study/web.py` | `dashboard` | 23 | 웹 대시보드 (`@login_required` 22) |
@@ -83,8 +88,8 @@
 | 파일 | 심볼 | 줄 | 역할 |
 |---|---|---|---|
 | `MainActivity.kt` | `MainShell` | 111 | 로그인 후 화면 틀 (상단 헤더 + 탭 전환) |
-| `MainActivity.kt` | `BottomTabs` | 168 | 하단 탭 (홈 · 달력 · 블로그) |
-| `MainActivity.kt` | `PhotoBlogScreen` | 228 | 포토블로그 화면 (공통평가 02) |
+| `MainActivity.kt` | `BottomTabs` | 168 | 하단 탭 (홈 · 달력 · 기록) |
+| `MainActivity.kt` | `PhotoBlogScreen` | 228 | 스터디 기록 탭 (예전 포토블로그, 공통평가 02) |
 | `MainActivity.kt` | `syncPosts` | 241 | `PhotoBlogScreen` 안의 게시글 동기화 |
 | `auth/LoginScreen.kt` | `LoginScreen` | 59 | 로그인 → 토큰 저장 |
 | `home/HomeScreen.kt` | `HomeState` | 90 | 홈 데이터 상태 (오늘 집계 · 실시간 상태) |
@@ -92,7 +97,8 @@
 | `home/HomeScreen.kt` | `FocusTimeCard` | 267 | 오늘 순공시간 · 집중도 카드 |
 | `calendar/CalendarScreen.kt` | `CalendarScreen` | 150 | 달력 히트맵 · 날짜별 세션 (C3) |
 | `calendar/CalendarLogic.kt` | `CalendarLogic.heatLevel` | 52 | 순공시간 → 색 단계 0~4 |
-| `note/NoteViews.kt` | `NoteEditorDialog` | 139 | 공부 기록 작성 · 수정 화면 (C5) |
+| `note/NoteViews.kt` | `NoteCard` | 103 | 달력 날짜 카드의 오늘의 메모 (C5) |
+| `note/NoteViews.kt` | `NoteEditorDialog` | 139 | 오늘의 메모 작성 · 수정 화면 (C5) |
 | `ml/ImageLabels.kt` | `labelImage` | 31 | ML Kit 이미지 라벨링 (기기 안에서) |
 
 확인 방법 (예): `git grep -n "def step" -- Edge_System/presence.py`

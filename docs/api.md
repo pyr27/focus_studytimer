@@ -5,7 +5,7 @@ Base: `https://pyr.pythonanywhere.com` · 인증: `Authorization: Token <token>`
 | Method | Path | 설명 | 권한 |
 |---|---|---|---|
 | POST | `/api-token-auth/` | username/password → token | - |
-| GET/POST | `/api_root/Post/` | 이벤트 이미지 블로그 (기존) | 읽기 공개 / 쓰기 Token |
+| GET/POST/PUT/PATCH/DELETE | `/api_root/Post/` | 게시글 = 웹 '스터디 기록' · 앱 '기록' 탭 (기존, 이름만 변경) | ⚠ 현재 권한 검사 없음 — 인증 없이도 목록 · 생성(author 지정 시) · 수정 · 삭제 가능. Token 이 있으면 작성자 자동 지정 |
 | POST | `/api/sessions/` | 세션 생성 `{client_uuid, started_at, ended_at, present_sec, distracted_sec}` (멱등) ✅ | owner |
 | GET | `/api/sessions/?date=YYYY-MM-DD` · `/api/sessions/{id}/` | 내 세션 목록 / 1건 ✅ | owner |
 | POST | `/api/events/` | 상태 전이 이벤트 `{type, at, session_uuid?}` ✅ | owner |
@@ -157,7 +157,7 @@ Content-Type: application/json
 ```
 앱 표시: `OFFLINE` → Edge 꺼짐 · `measuring=false` → 측정 대기 · `PRESENT` → 공부 중 · `DISTRACTED` → 딴짓 · `IDLE` → 자리 비움
 
-## 공부 기록 (S5)
+## 오늘의 메모 (S5, 예전 이름: 공부 기록)
 
 공통: **Token 필수** (웹 세션 로그인으로는 불가) → 없으면 401. 본인 기록만 보이고, 다른 사용자의 기록 id 로 접근하면 404.
 사용자 · 날짜당 1개. `tags` 는 앱이 사진에서 ML Kit(온디바이스)로 뽑은 라벨 (사용자가 고칠 수 있음).
