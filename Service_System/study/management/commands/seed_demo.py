@@ -1,126 +1,159 @@
-"""데모용 계정 · 세션 · 친구 관계 (발표 · 캡처용).
+"""데모 친구 계정 · 세션 · 스터디 기록 (발표 · 캡처용).
 
-    python manage.py seed_demo                    # 비밀번호를 무작위로 만들어 출력
-    python manage.py seed_demo --password <값>    # 비밀번호 지정 (저장소에 적지 말 것)
-    python manage.py seed_demo --reset            # 데모 계정의 세션 · 친구 관계 · 목표를 지우고 다시 만듦
+    python manage.py seed_demo --friend-of pyr5689     # 데모 계정 2개 + pyr5689 와 친구
+    python manage.py seed_demo                          # 데모 계정만
+    python manage.py seed_demo --reset                  # 데모 계정과 그 데이터만 삭제
 
-- 계정: demo(주인공) + demo_minsu · demo_jieun · demo_hyun(친구) + demo_sora(demo 에게 친구 요청 보낸 상태)
-- 세션: 최근 14일(오늘 포함, 지금 이전 시각만), 사람마다 공부량이 다르게 — 같은 이름 · 날짜면 같은 값 (다시 실행해도 중복 없음)
-- 데모 계정(이름이 demo 로 시작)만 만들고 고친다. 다른 사용자 데이터는 건드리지 않는다
+- 계정: demo_friend1 · demo_friend2 (이름 자체가 데모 계정임을 드러낸다)
+- 비밀번호: 환경변수 DEMO_PASSWORD 또는 실행할 때 입력 (코드 · 저장소에 넣지 않는다). 이미 있는 계정의 비밀번호는 바꾸지 않음
+- 데이터: 최근 7일 측정 세션(하루 1~4시간, 날마다 다르게, 딴짓 포함, 세션 없는 날 1~2일) + 스터디 기록 2~3건(그날 세션 연결)
+  같은 계정 · 날짜면 같은 값 → 여러 번 실행해도 중복 없음
+- 전화번호: 실제 번호 형식이 아닌 값(demo-friend1) → 친구 찾기로는 나오지 않는다
+- --friend-of 로 지정한 사용자와는 친구 관계만 맺는다. 그 사용자의 세션 · 기록 · 목표 · 통계는 만들거나 고치지 않는다
 """
+import getpass
+import os
 import random
-import secrets
 import uuid
 from datetime import datetime, timedelta
 
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from blog.models import Profile
+from blog.models import Post, Profile
 from study.goals import check_badges
-from study.models import DailyGoal, Friendship, StudySession
+from study.models import Friendship, StudySession
 
 NS = uuid.UUID('6f1c2a90-5d1b-4c8e-9a51-6b8f0e3d2c11')
-DAYS = 14
-# (아이디, 데모 전화번호, 하루 평균 순공 시간(시간), 공부하는 날 비율)
-PEOPLE = [
-    ('demo', '01000000001', 3.2, 0.9),
-    ('demo_minsu', '01000000002', 4.1, 0.85),
-    ('demo_jieun', '01000000003', 2.6, 0.8),
-    ('demo_hyun', '01000000004', 1.6, 0.6),
-    ('demo_sora', '01000000005', 2.0, 0.7),
-]
-FRIENDS = ['demo_minsu', 'demo_jieun', 'demo_hyun']   # demo 와 친구 (수락됨)
-PENDING = 'demo_sora'                                  # demo 에게 요청만 보낸 상태
+DAYS = 7
+DEMO_USERS = ['demo_friend1', 'demo_friend2']
+RECORD_TOPICS = ['자료구조 복습', '알고리즘 문제 풀이', '모바일 프로젝트 정리', '영어 단어', '운영체제 강의 정리']
+
+
+def demo_plan(username, today):
+    """계정별 7일 계획 [(날짜, 그날 순공 목표 초 또는 0)] — 이름으로 정해지는 난수라 매번 같다.
+    세션 없는 날 1~2일(오늘 제외), 나머지는 1~4시간."""
+    rng = random.Random(f'focus-demo:{username}')
+    days = [today - timedelta(days=back) for back in range(DAYS - 1, -1, -1)]
+    off = set(rng.sample(range(DAYS - 1), rng.choice([1, 2])))
+    return [(d, 0 if i in off else int(rng.uniform(1.0, 4.0) * 3600)) for i, d in enumerate(days)]
 
 
 class Command(BaseCommand):
-    help = '데모용 계정 · 세션 · 친구 관계를 만든다 (demo* 계정만 건드림)'
+    help = '데모 친구 계정(demo_friend1 · demo_friend2)과 7일치 세션 · 스터디 기록을 만든다'
 
     def add_arguments(self, parser):
-        parser.add_argument('--password', help='데모 계정 비밀번호 (생략하면 무작위로 만들어 출력)')
-        parser.add_argument('--reset', action='store_true', help='데모 계정의 세션 · 친구 관계를 지우고 다시 만듦')
+        parser.add_argument('--friend-of', metavar='USERNAME',
+                            help='이 사용자와 데모 계정을 친구로 맺는다 (그 사용자의 데이터는 건드리지 않음)')
+        parser.add_argument('--reset', action='store_true', help='데모 계정과 그 데이터만 삭제하고 끝낸다')
 
-    @transaction.atomic
     def handle(self, *args, **opts):
         User = get_user_model()
-        password = opts['password'] or secrets.token_urlsafe(9)
-        now = timezone.localtime()
-        users, new_accounts = {}, 0
-        for name, phone, *_ in PEOPLE:
-            user, created = User.objects.get_or_create(username=name)
-            new_accounts += created
-            if created or opts['password']:
-                user.set_password(password)
-                user.is_active = True
-                user.save()
-            users[name] = user
-            taken = Profile.objects.filter(phone=phone).exclude(user=user).exists()
-            Profile.objects.update_or_create(user=user, defaults={'phone': '' if taken else phone})
-        demo_ids = [u.pk for u in users.values()]
         if opts['reset']:
-            StudySession.objects.filter(user_id__in=demo_ids).delete()
-            Friendship.objects.filter(requester_id__in=demo_ids, recipient_id__in=demo_ids).delete()
-            self.reset_extra(demo_ids)
+            n, _ = User.objects.filter(username__in=DEMO_USERS).delete()
+            self.stdout.write(self.style.SUCCESS(f'데모 계정과 그 데이터를 삭제했어요 (삭제된 행 {n}개).'))
+            return
 
-        made = 0
-        for name, _, avg_h, ratio in PEOPLE:
-            rng = random.Random(name)
-            for back in range(DAYS - 1, -1, -1):
-                day = (now - timedelta(days=back)).date()
-                if rng.random() > ratio:
-                    continue
-                total = max(0.3, rng.gauss(avg_h, avg_h * 0.35)) * 3600   # 그날 순공 목표 (초)
-                parts = rng.choice([1, 2, 2, 3])
-                start = timezone.make_aware(datetime.combine(day, datetime.min.time()) + timedelta(hours=rng.uniform(9, 11)))
-                for i in range(parts):
-                    focus = total / parts
-                    distracted = focus * rng.uniform(0.04, 0.15)
-                    present = focus + distracted
-                    end = start + timedelta(seconds=present)
-                    if end > now:      # 오늘은 지금 이전에 끝난 세션만
-                        break
-                    _, created = StudySession.objects.get_or_create(
-                        client_uuid=uuid.uuid5(NS, f'{name}:{day}:{i}'),
-                        defaults={'user': users[name], 'started_at': start, 'ended_at': end,
-                                  'present_sec': round(present, 1), 'distracted_sec': round(distracted, 1)})
-                    made += created
-                    start = end + timedelta(minutes=rng.uniform(20, 90))
+        friend = None
+        if opts['friend_of']:
+            friend = User.objects.filter(username=opts['friend_of']).first()
+            if friend is None:
+                raise CommandError(f"사용자 '{opts['friend_of']}' 를 찾을 수 없어요.")
+            if friend.username in DEMO_USERS:
+                raise CommandError('데모 계정끼리는 --friend-of 로 지정할 수 없어요.')
 
-        demo = users['demo']
-        for name in FRIENDS:
-            other = users[name]
-            f = Friendship.objects.filter(requester=demo, recipient=other).first() \
-                or Friendship.objects.filter(requester=other, recipient=demo).first()
-            if f is None:
-                Friendship.objects.create(requester=demo, recipient=other, status=Friendship.ACCEPTED, accepted_at=now)
-            elif f.status != Friendship.ACCEPTED:
-                f.status, f.accepted_at = Friendship.ACCEPTED, now
-                f.save(update_fields=['status', 'accepted_at'])
-        sora = users[PENDING]
-        if not Friendship.objects.filter(requester=sora, recipient=demo).exists() and \
-                not Friendship.objects.filter(requester=demo, recipient=sora).exists():
-            Friendship.objects.create(requester=sora, recipient=demo)
-        self.seed_extra(users, now)
+        missing = [u for u in DEMO_USERS if not User.objects.filter(username=u).exists()]
+        password = self.get_password() if missing else None
+
+        made_sessions = made_posts = 0
+        today = timezone.localdate()
+        with transaction.atomic():
+            for username in DEMO_USERS:
+                user, created = User.objects.get_or_create(username=username, defaults={'first_name': '데모 친구'})
+                if created:
+                    user.set_password(password)
+                    user.save()
+                Profile.objects.get_or_create(user=user, defaults={'phone': username.replace('_', '-')})  # 번호 형식 아님
+                s, p = self.seed_user(user, today)
+                made_sessions += s
+                made_posts += p
+                check_badges(user)
+                if friend is not None:
+                    self.befriend(user, friend)
 
         self.stdout.write(self.style.SUCCESS(
-            f'데모 계정 {len(users)}개 · 새 세션 {made}개 · 친구 {len(FRIENDS)}명 + 받은 요청 1건'))
-        if opts['password'] or new_accounts == len(users):
-            self.stdout.write(f'로그인: demo / {password}  (데모 계정 모두 같은 비밀번호)')
-        elif new_accounts:
-            self.stdout.write(f'새로 만든 데모 계정 비밀번호: {password} — 기존 데모 계정은 비밀번호를 바꾸지 않았어요')
-        else:
-            self.stdout.write('기존 데모 계정의 비밀번호는 그대로예요 (바꾸려면 --password)')
+            f'데모 계정 {len(DEMO_USERS)}개 (새로 만든 계정 {len(missing)}개) · 새 세션 {made_sessions}개 · 새 기록 {made_posts}건'
+            + (f' · {friend.username} 님과 친구' if friend else '')))
+        if missing:
+            self.stdout.write('새 계정 비밀번호는 입력한 값(또는 DEMO_PASSWORD)이에요. 화면에 출력하지 않아요.')
 
-    def reset_extra(self, demo_ids):
-        DailyGoal.objects.filter(user_id__in=demo_ids).delete()
+    def get_password(self):
+        password = os.environ.get('DEMO_PASSWORD', '')
+        if not password:
+            try:
+                password = getpass.getpass('데모 계정 비밀번호 (DEMO_PASSWORD 환경변수로도 줄 수 있어요): ')
+            except (EOFError, KeyboardInterrupt):
+                password = ''
+        if len(password) < 8:
+            raise CommandError('데모 계정 비밀번호가 필요해요 (8자 이상). DEMO_PASSWORD 환경변수 또는 입력으로 주세요.')
+        return password
 
-    def seed_extra(self, users, now):
-        """일일 목표 (14일 전부터, 사람마다 평균보다 조금 낮게 → 달성한 날 · 못 한 날이 섞임) + 뱃지 판정."""
-        first = (now - timedelta(days=DAYS - 1)).date()
-        for name, _, avg_h, _ in PEOPLE:
-            goal_sec = int(round(avg_h * 0.8 * 2) / 2 * 3600)  # 30분 단위
-            DailyGoal.objects.get_or_create(user=users[name], date=first, defaults={'goal_sec': goal_sec})
-            check_badges(users[name])
+    def seed_user(self, user, today):
+        """데모 계정 한 명의 세션 · 기록 (이미 있으면 건너뜀) → (새 세션 수, 새 기록 수)."""
+        rng = random.Random(f'focus-demo-sessions:{user.username}')
+        now = timezone.localtime()
+        made = 0
+        studied = []
+        for day, target in demo_plan(user.username, today):
+            if not target:
+                continue
+            parts = rng.choice([1, 2, 3, 4])
+            gaps = [rng.choice([3, 5, 8, 25, 60]) for _ in range(parts)]   # 10분 이하면 한 묶음으로 보임
+            plan = []
+            for i in range(parts):
+                focus = target / parts
+                distracted = focus * rng.uniform(0.03, 0.15)
+                plan.append((focus + distracted, distracted))
+            span = sum(p for p, _ in plan) + sum(gaps[:-1]) * 60
+            start = timezone.make_aware(datetime.combine(day, datetime.min.time()) + timedelta(hours=rng.uniform(9, 14)))
+            if day == today:  # 오늘은 지금보다 먼저 끝나도록 앞으로 당긴다
+                start = min(start, now - timedelta(seconds=span + 600))
+            day_sessions = []
+            for i, (present, distracted) in enumerate(plan):
+                end = start + timedelta(seconds=present)
+                session, created = StudySession.objects.get_or_create(
+                    client_uuid=uuid.uuid5(NS, f'{user.username}:{day}:{i}'),
+                    defaults={'user': user, 'started_at': start, 'ended_at': end,
+                              'present_sec': round(present, 1), 'distracted_sec': round(distracted, 1)})
+                made += created
+                if session.user_id == user.pk:
+                    day_sessions.append(session)
+                start = end + timedelta(minutes=gaps[i])
+            studied.append((day, day_sessions))
+
+        posts = 0
+        count = 2 + (rng.random() < 0.5)
+        for j, (day, sessions) in enumerate(studied[-count:]):
+            title = f'{day.month}월 {day.day}일 {RECORD_TOPICS[(j + len(user.username)) % len(RECORD_TOPICS)]}'
+            written = now if day == today else timezone.make_aware(
+                datetime.combine(day, datetime.min.time()) + timedelta(hours=22))
+            post, created = Post.objects.get_or_create(
+                author=user, title=title,
+                defaults={'text': f'[데모 기록] {title} — 핵심 개념을 정리하고 예제를 다시 풀었다.\n내일은 틀린 문제 위주로 복습할 것.',
+                          'study_date': day, 'published_date': written})
+            if created:
+                post.sessions.set(sessions)
+                posts += 1
+        return made, posts
+
+    def befriend(self, demo, friend):
+        f = (Friendship.objects.filter(requester=demo, recipient=friend).first()
+             or Friendship.objects.filter(requester=friend, recipient=demo).first())
+        if f is None:
+            Friendship.objects.create(requester=demo, recipient=friend, status=Friendship.ACCEPTED,
+                                      accepted_at=timezone.now())
+        elif f.status != Friendship.ACCEPTED:
+            f.status, f.accepted_at = Friendship.ACCEPTED, timezone.now()
+            f.save(update_fields=['status', 'accepted_at'])

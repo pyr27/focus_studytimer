@@ -1,12 +1,10 @@
 """5단계 친구 랭킹 (#21): 나 + 수락된 친구만 · 표시 이름과 순공만 · 오늘/이번 주 · 캐시 · seed_demo."""
-import io
 import json
 import uuid
 from datetime import date, datetime, timedelta
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
@@ -126,35 +124,3 @@ class RankingTest(TestCase):
         self.assertContains(self.client.get('/ranking/?period=week'), '이번 주')
         self.client.logout()
         self.assertRedirects(self.client.get('/ranking/'), '/accounts/login/?next=/ranking/')
-
-
-class SeedDemoTest(TestCase):
-    def test_seed_creates_demo_data_and_is_idempotent(self):
-        other = User.objects.create_user('real_user', password='x')
-        out = io.StringIO()
-        call_command('seed_demo', '--password', 'demo-pass-xyz', stdout=out)
-        self.assertIn('demo-pass-xyz', out.getvalue())
-        demo = User.objects.get(username='demo')
-        self.assertTrue(self.client.login(username='demo', password='demo-pass-xyz'))
-        self.assertEqual(5, User.objects.filter(username__startswith='demo').count())
-        n = StudySession.objects.count()
-        self.assertGreater(n, 20)
-        self.assertFalse(StudySession.objects.filter(ended_at__gt=timezone.now()).exists())
-        from study.friends import friend_ids
-        self.assertEqual(3, len(friend_ids(demo)))
-        self.assertTrue(Friendship.objects.filter(recipient=demo, status=Friendship.PENDING).exists())
-        call_command('seed_demo', stdout=io.StringIO())       # 다시 실행 → 중복 없음, 비밀번호 유지
-        self.assertEqual(n, StudySession.objects.count())
-        self.assertTrue(self.client.login(username='demo', password='demo-pass-xyz'))
-        self.assertFalse(StudySession.objects.filter(user=other).exists())   # 다른 사용자는 그대로
-        self.assertFalse(Friendship.objects.filter(requester=other).exists())
-        call_command('seed_demo', '--reset', stdout=io.StringIO())
-        self.assertEqual(n, StudySession.objects.count())                     # 같은 규칙이라 같은 개수
-
-    def test_random_password_printed(self):
-        out = io.StringIO()
-        call_command('seed_demo', stdout=out)
-        line = [x for x in out.getvalue().splitlines() if x.startswith('로그인: demo / ')][0]
-        password = line.split(' / ')[1].split()[0]
-        self.assertGreaterEqual(len(password), 10)
-        self.assertTrue(self.client.login(username='demo', password=password))

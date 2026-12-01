@@ -1,11 +1,9 @@
 """6단계 일일 목표 · 뱃지 (#20): 목표 설정 · 조회 · 달성률, 서버 판정 뱃지, 대시보드 표시, 본인 것만."""
-import io
 import uuid
 from datetime import datetime, timedelta
 from unittest import mock
 
 from django.contrib.auth.models import User
-from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
@@ -157,9 +155,3 @@ class DashboardGoalTest(GoalTestBase):
         self.assertIn('class="badge on"', html)
         self.assertIn('첫 측정', html)
         self.assertIn('3일 연속 목표 달성', html)
-
-    def test_seed_demo_has_goals_and_badges(self):
-        call_command('seed_demo', '--password', 'demo-pass-xyz', stdout=io.StringIO())
-        demo = User.objects.get(username='demo')
-        self.assertTrue(DailyGoal.objects.filter(user=demo).exists())
-        self.assertIn('first_session', set(Badge.objects.filter(user=demo).values_list('code', flat=True)))
