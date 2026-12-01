@@ -6,6 +6,7 @@ from django.db import IntegrityError, transaction
 from datetime import date as date_cls
 
 from django.db.models import Q
+from django.db.models.functions import Coalesce, TruncDate
 from django.http import JsonResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
@@ -18,7 +19,7 @@ from rest_framework.permissions import IsAuthenticated
 from .serializers import PostSerializer
 from . import records
 
-PAGE_SIZE = 12  # 스터디 기록 목록 한 페이지 카드 수
+PAGE_SIZE = 12  # 스터디 기록 목록 한 페이지 글 수
 DEFAULT_IMAGE = Post._meta.get_field('image').default  # 사진 없이 만든 글(예전 API)의 기본값 → 썸네일 대신 자리표시
 
 
@@ -76,16 +77,23 @@ def own_post_or_404(request, pk):
 @login_required
 def post_list(request):
     """내 스터디 기록만 (로그인 필수). 검색도 내 글 안에서."""
-    posts = Post.objects.filter(
-        author=request.user, published_date__lte=timezone.now()
-    ).select_related('author').prefetch_related('sessions').order_by('-published_date')
+    posts = (Post.objects.filter(author=request.user, published_date__lte=timezone.now())
+             .select_related('author').prefetch_related('sessions')
+             .annotate(day_key=Coalesce('study_date', TruncDate('published_date')))   # 공부한 날짜 (없으면 게시일)
+             .order_by('-day_key', '-published_date'))
 
     q = request.GET.get('q', '').strip()
     if q:
         posts = posts.filter(Q(title__icontains=q) | Q(text__icontains=q))
     page = Paginator(posts, PAGE_SIZE).get_page(request.GET.get('page'))
+    items = attach_record_meta(page.object_list)
+    days = []  # 날짜별 묶음 (최신 날짜가 위)
+    for post in items:
+        if not days or days[-1]['day'] != post.day:
+            days.append({'day': post.day, 'posts': []})
+        days[-1]['posts'].append(post)
     return render(request, 'blog/post_list.html', {
-        'posts': attach_record_meta(page.object_list), 'page': page, 'total': page.paginator.count, 'q': q})
+        'posts': items, 'days': days, 'page': page, 'total': page.paginator.count, 'q': q})
 
 @login_required
 def post_detail(request, pk):

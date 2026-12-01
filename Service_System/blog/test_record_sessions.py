@@ -185,3 +185,50 @@ class ApiCompatTest(RecordSessionsBase):
         # 읽기 전용: API 로 세션을 보내도 바뀌지 않음
         self.api.patch(f'/api_root/Post/{post.pk}/', {'sessions': [self.c.pk], 'title': 't'}, format='json')
         self.assertEqual({self.a.pk, self.b.pk}, set(post.sessions.values_list('pk', flat=True)))
+
+
+class ListLayoutTest(RecordSessionsBase):
+    """목록: 날짜별 묶음(최신 날짜 위) · 측정 시간 → 제목 → 내용 · 사진은 있을 때만 작은 썸네일."""
+
+    def make(self, title, day, sessions=(), photo=False):
+        post = Post.objects.create(author=self.me, title=title, text=f'{title} 내용', study_date=day,
+                                   published_date=timezone.now() - timedelta(minutes=5),
+                                   image=self.photo() if photo else 'images/default_error.png')
+        post.sessions.set(sessions)
+        return post
+
+    def test_meta_line_title_then_text(self):
+        self.make('묶음 기록', self.day, [self.a, self.b], photo=True)
+        html = self.client.get('/records/').content.decode()
+        when = f'{self.day.month}월 {self.day.day}일 · 16:02~17:58 · <b>순공 1시간 47분</b>'
+        self.assertIn(when, html)
+        self.assertLess(html.index(when), html.index('<h3>묶음 기록</h3>'))
+        self.assertLess(html.index('<h3>묶음 기록</h3>'), html.index('묶음 기록 내용'))
+        self.assertIn('class="thumb"', html)                 # 사진 있으면 오른쪽 작은 썸네일
+
+    def test_grouped_by_date_newest_first(self):
+        older = self.day - timedelta(days=2)
+        self.make('옛날', older)
+        self.make('최근 A', self.day, [self.c])
+        self.make('최근 B', self.day)
+        html = self.client.get('/records/').content.decode()
+        heads = [h for h in html.split('<h3 class="day-head">')[1:]]
+        self.assertEqual(2, len(heads))
+        self.assertTrue(heads[0].startswith(f'{self.day.month}월 {self.day.day}일'))
+        self.assertTrue(heads[1].startswith(f'{older.month}월 {older.day}일'))
+        self.assertLess(html.index('최근 A'), html.index('옛날'))
+        self.assertIn('20:00~20:30', html)
+
+    def test_study_date_beats_published_date(self):
+        """공부한 날짜를 지난날로 고르면, 오늘 썼어도 그날 묶음에 들어간다."""
+        old = self.make('지난날 기록', self.day - timedelta(days=4))
+        self.make('오늘 기록', timezone.localdate())
+        html = self.client.get('/records/').content.decode()
+        self.assertLess(html.index('오늘 기록'), html.index('지난날 기록'))
+        self.assertEqual(self.day - timedelta(days=4), Post.objects.get(pk=old.pk).study_date)
+
+    def test_api_posts_without_study_date_use_published_date(self):
+        Post.objects.create(author=self.me, title='Edge 게시', text='x', published_date=timezone.now() - timedelta(minutes=1))
+        html = self.client.get('/records/').content.decode()
+        today = timezone.localdate()
+        self.assertIn(f'<div class="when">{today.month}월 {today.day}일</div>', html)

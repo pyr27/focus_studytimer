@@ -87,13 +87,14 @@ class RecordsPagesTest(RecordsTestBase):
         self.client.logout()
         self.assertRedirects(self.client.get('/records/'), '/accounts/login/?next=/records/')
 
-    def test_card_parts(self):
+    def test_list_row_parts(self):
         self.post(self.me, '알고리즘 정리', self.today, text='가' * 200)
-        res = self.client.get('/records/')
-        self.assertContains(res, 'class="rec"')
-        self.assertContains(res, '사진 없음')               # 기본 이미지 → 자리표시
-        self.assertContains(res, '가' * 89 + '…')          # 내용 일부
-        self.assertContains(res, f'{self.today.month}월 {self.today.day}일 · me')
+        html = self.client.get('/records/').content.decode()
+        self.assertIn('class="rec"', html)
+        self.assertNotIn('사진 없음', html)                 # 사진 없으면 자리도 없음
+        self.assertNotIn('class="thumb"', html)
+        self.assertIn('가' * 200, html)                      # 내용은 CSS 로 3줄까지 (line-clamp)
+        self.assertIn(f'<div class="when">{self.today.month}월 {self.today.day}일</div>', html)   # 연결 없으면 날짜만
 
     def test_search_still_works(self):
         self.post(self.me, '파이썬', self.today, text='리스트')
