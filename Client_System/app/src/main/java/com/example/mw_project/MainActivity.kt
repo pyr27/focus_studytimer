@@ -1,5 +1,13 @@
 package com.example.mw_project
 
+import com.example.mw_project.data.LinkedSession
+import com.example.mw_project.data.Records
+import com.example.mw_project.data.parsePosts
+import com.example.mw_project.ui.theme.FocusIndigoSoft
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -78,7 +86,9 @@ data class Post(
     val title: String,
     val text: String,
     val publishedDate: String,
-    val imageUrl: String?
+    val imageUrl: String?,
+    val studyDate: String? = null,                    // 공부한 날짜 (웹에서 고름, 없으면 게시일)
+    val sessions: List<LinkedSession> = emptyList(),  // 연결된 측정 구간 (읽기 전용)
 )
 
 class MainActivity : ComponentActivity() {
@@ -261,24 +271,11 @@ fun PhotoBlogScreen(client: OkHttpClient) {
                 val result = withContext(Dispatchers.IO) {
                     val request = Request.Builder().url("$SITE_URL/api_root/Post/").build()
                     client.newCall(request).execute().use { response ->
-                        val body = response.body?.string() ?: "[]"
-                        val arr = JSONArray(body)
-                        (0 until arr.length()).map { i ->
-                            val obj = arr.getJSONObject(i)
-                            Post(
-                                id = obj.optInt("id"),
-                                author = obj.optInt("author"),
-                                authorName = obj.optString("author_name"),
-                                title = obj.optString("title"),
-                                text = obj.optString("text"),
-                                publishedDate = obj.optString("published_date"),
-                                imageUrl = obj.optString("image", null)
-                            )
-                        }
+                        parsePosts(response.body?.string() ?: "[]")
                     }
                 }
-                // 요구사항 2: 최신 게시글이 먼저 오도록 (published_date 내림차순)
-                posts = result.sortedByDescending { it.publishedDate }
+                // 최신 날짜가 위 (공부한 날짜, 없으면 게시일) — 목록은 날짜별로 묶어서 보여 준다
+                posts = result
                 statusText = if (result.isEmpty()) "아직 스터디 기록이 없어요. 첫 기록을 남겨 보세요." else "스터디 기록 ${result.size}개를 불러왔어요"
             } catch (e: Exception) {
                 statusText = "동기화 실패: ${e.message}"
@@ -447,19 +444,14 @@ fun PhotoBlogScreen(client: OkHttpClient) {
             Text(statusText)
             Spacer(modifier = Modifier.height(8.dp))
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(posts) { post ->
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedPost = post }
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Text(post.title, style = MaterialTheme.typography.titleMedium)
-                        Text("작성자: ${post.authorName}", style = MaterialTheme.typography.bodySmall)
-                        Text(post.publishedDate, style = MaterialTheme.typography.bodySmall)
+            // 웹 /records/ 와 같은 순서: 측정 시간 → 제목 → 내용(3줄), 사진은 있을 때만 오른쪽 작은 썸네일
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Records.groupByDay(posts).forEach { (day, dayPosts) ->
+                    item(key = "day-$day") {
+                        Text(Format.koreanDate(day), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = FocusMute,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                     }
-                    Divider()
+                    items(dayPosts, key = { it.id }) { post -> RecordRow(post) { selectedPost = post } }
                 }
             }
         }
@@ -478,6 +470,32 @@ fun PhotoBlogScreen(client: OkHttpClient) {
 }
 
 // 요구사항 3: 게시글 상세화면 - title, 게시자, text, date, 수정/삭제 + 공유 버튼
+/** 기록 목록 한 줄: 측정 시간 → 제목 → 내용 3줄, 사진은 있을 때만 오른쪽 작은 썸네일 (없으면 자리도 비우지 않음) */
+@Composable
+fun RecordRow(post: Post, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(14.dp)).clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(Records.whenLine(post), fontSize = 12.sp, color = if (post.sessions.isEmpty()) FocusMute else FocusIndigo)
+            Text(post.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+            if (post.text.isNotBlank()) {
+                Text(post.text, fontSize = 14.sp, color = FocusMute, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        if (Records.hasPhoto(post)) {
+            Spacer(Modifier.width(12.dp))
+            AsyncImage(
+                model = post.imageUrl, contentDescription = null,
+                modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
+
 @Composable
 fun PostDetailScreen(
     post: Post,
@@ -494,19 +512,33 @@ fun PostDetailScreen(
         }
         Spacer(modifier = Modifier.height(8.dp))
 
-        if (!post.imageUrl.isNullOrEmpty()) {
+        Text(post.title, style = MaterialTheme.typography.headlineSmall)
+        Text(Format.koreanDate(Records.day(post)), style = MaterialTheme.typography.bodyMedium, color = FocusMute)
+
+        // 연결된 측정 구간 (읽기 전용 — 연결 · 변경은 웹 작성 화면에서)
+        if (post.sessions.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(Modifier.fillMaxWidth().background(FocusIndigoSoft, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                Row {
+                    Text("연결된 측정", fontSize = 12.sp, color = FocusMute, modifier = Modifier.weight(1f))
+                    Text("순공 합계 ${Format.duration(Records.focusSec(post))}", fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold, color = FocusIndigo)
+                }
+                post.sessions.sortedBy { it.startedAt }.forEach { s ->
+                    Text(Records.sessionLine(s), fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+
+        if (Records.hasPhoto(post)) {
+            Spacer(modifier = Modifier.height(8.dp))
             AsyncImage(
                 model = post.imageUrl,
                 contentDescription = post.title,
                 modifier = Modifier.fillMaxWidth().height(260.dp),
                 contentScale = ContentScale.Crop
             )
-            Spacer(modifier = Modifier.height(8.dp))
         }
-
-        Text(post.title, style = MaterialTheme.typography.headlineSmall)
-        Text("작성자: ${post.authorName}", style = MaterialTheme.typography.bodyMedium)
-        Text(post.publishedDate, style = MaterialTheme.typography.bodySmall)
 
         Spacer(modifier = Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
