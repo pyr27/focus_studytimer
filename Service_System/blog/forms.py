@@ -49,6 +49,11 @@ class PostForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.user = user
         self.fields['study_date'].required = False
+        if self.instance.pk:
+            # 수정할 때는 사진을 다시 올리지 않아도 된다 (안 올리면 지금 사진 그대로)
+            self.fields['image'].required = False
+            if self.instance.image.name == Post._meta.get_field('image').default:
+                self.initial['image'] = None   # 사진 없이 만든 글: '지금 사진: images/default_error.png' 를 보이지 않게
         if not self.is_bound and not self.initial.get('study_date'):
             self.initial['study_date'] = self.instance.study_date or timezone.localdate()
 

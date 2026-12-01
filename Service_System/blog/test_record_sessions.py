@@ -232,3 +232,16 @@ class ListLayoutTest(RecordSessionsBase):
         html = self.client.get('/records/').content.decode()
         today = timezone.localdate()
         self.assertIn(f'<div class="when">{today.month}월 {today.day}일</div>', html)
+
+
+class EditWithoutPhotoTest(RecordSessionsBase):
+    def test_default_image_hidden_and_edit_keeps_working(self):
+        post = Post.objects.create(author=self.me, title='사진 없는 글', text='x', published_date=timezone.now())
+        html = self.client.get(f'/post/{post.pk}/edit/').content.decode()
+        self.assertNotIn('default_error.png', html)
+        res = self.client.post(f'/post/{post.pk}/edit/', {'study_date': self.day.isoformat(), 'title': '고침', 'text': 'y',
+                                                          'sessions': [str(self.c.pk)]})
+        self.assertRedirects(res, f'/post/{post.pk}/')
+        post.refresh_from_db()
+        self.assertEqual('images/default_error.png', post.image.name)       # 기본값 그대로
+        self.assertEqual([self.c.pk], list(post.sessions.values_list('pk', flat=True)))
