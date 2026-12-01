@@ -1,5 +1,13 @@
 package com.example.mw_project
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.mw_project.data.LinkedSession
 import com.example.mw_project.data.Records
 import com.example.mw_project.data.parsePosts
@@ -56,7 +64,6 @@ import com.example.mw_project.ui.theme.FocusBg
 import com.example.mw_project.ui.theme.FocusDivider
 import com.example.mw_project.ui.theme.FocusIndigo
 import com.example.mw_project.ui.theme.FocusMute
-import com.example.mw_project.ui.theme.FocusTabIcon
 import com.example.mw_project.ui.theme.FocusTrack
 import com.example.mw_project.ui.theme.Mw_projectTheme
 import com.example.mw_project.ml.ImageLabel
@@ -119,7 +126,13 @@ fun FocusApp(store: TokenStore, api: FocusApi) {
     }
 }
 
-enum class Tab(val label: String) { HOME("홈"), CALENDAR("달력"), RANKING("랭킹"), FRIENDS("친구"), BLOG("기록") }  // BLOG = 스터디 기록 (웹 /records/ 와 같은 글)
+enum class Tab(val label: String, val icon: ImageVector) {
+    HOME("홈", Icons.Filled.Home),
+    CALENDAR("달력", Icons.Filled.DateRange),
+    RANKING("랭킹", Icons.Filled.Star),
+    FRIENDS("친구", Icons.Filled.Person),
+    BLOG("기록", Icons.Filled.Edit),
+}  // BLOG = 스터디 기록 (웹 /records/ 와 같은 글)
 
 @Composable
 fun MainShell(session: AuthSession, api: FocusApi) {
@@ -202,7 +215,8 @@ fun BottomTabs(selected: Tab, onSelect: (Tab) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Box(Modifier.size(22.dp).background(if (on) FocusIndigo else FocusTabIcon, RoundedCornerShape(7.dp)))
+                // 선택된 탭은 인디고, 나머지는 회색 (글자는 아래 Text 가 읽어 주므로 아이콘 설명은 생략)
+                Icon(t.icon, contentDescription = null, tint = if (on) FocusIndigo else FocusMute, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.height(3.dp))
                 Text(t.label, fontSize = 11.sp, color = if (on) FocusIndigo else FocusMute,
                     fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
