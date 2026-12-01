@@ -36,6 +36,7 @@ Edge  (5초마다)  ── PUT /api/status/ {state, present_sec…} ─▶ 서�
 | edge | `params.py` | 폰 판정 기본값 (PHONE_CLASSES · PHONE_SEC · PHONE_END_SEC), 변경 기록은 `docs/tuning.md` | |
 | edge | `distraction.py` | cell phone 기반 딴짓 판정 (신규) | |
 | edge | `offline_queue.py` | 세션 · 이벤트 SQLite 오프라인 큐 (`Edge_System/queue.sqlite3`), 지수 백오프 재전송 (E4, 신규) | |
+| edge | `focus_launcher.py` · `start_focus.bat` | 일반 사용자용 실행기: 더블클릭 → 서버 주소 · 아이디(저장) · 비밀번호(저장 안 함) 입력 → 로그인 확인 → 얼굴 미등록이면 `enroll_face.py` → 환경변수를 넣어 `detect.py` 실행 (신규) | |
 | edge | `api_client.py` | 서버 REST 클라이언트 (로그인 · 백그라운드 전송 · 큐 연결) | |
 | edge | `remote_control.py` | 측정 시작/종료 제어값 폴링 · 5초 상태 보고 (신규) | |
 | edge | `changedetection.py` | 미등록 인원 침입 게시 | ✔ |

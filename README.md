@@ -42,6 +42,16 @@ python manage.py runserver 0.0.0.0:8000
 - 테스트: `python manage.py test`
 
 ### Edge — `Edge_System/` (PC + 웹캠, YOLOv5 · 얼굴 식별 · 측정)
+**더블클릭 실행 (일반 사용자)** — `Edge_System/start_focus.bat` 더블클릭
+1. 서버 주소 · 아이디 입력 (처음 한 번, 다음부터는 엔터만 — `launcher_config.json` 에 저장, 비밀번호는 저장 안 함)
+2. 비밀번호 입력 (화면에 표시되지 않음) → 로그인 확인, 실패하면 이유를 안내하고 다시 입력
+3. 처음이면 얼굴 등록 창이 뜸 → 정면을 보고 고개를 천천히 돌리기
+4. "앱 또는 웹에서 측정 시작을 누르세요" 가 나오면 앱 · 웹에서 **측정 시작**. 끝낼 때는 그 창에서 Ctrl+C
+
+가상환경(`Edge_System/venv`)은 처음 한 번 아래 명령의 둘째 줄로 만든다 (없으면 bat 이 안내하고 종료).
+검증 실험: `start_focus.bat --always-measure --log-frames` (= `REMOTE_CONTROL=0` · `LOG_FRAMES=1`)
+
+**명령으로 실행 (기존 방식)**
 ```powershell
 cd Edge_System
 python -m venv venv; venv\Scripts\activate; pip install -r requirements.txt

@@ -29,6 +29,16 @@
 | `Edge_System/evaluate.py` | `evaluate` | 269 | 프레임 로그 vs 정답(GT) 비교 → 오차 지표 (검증) |
 | `Edge_System/gt_logger.py` | `GtWriter` | 48 | 정답 라벨 기록기 (키 입력 → CSV) |
 | `Edge_System/frame_logger.py` | `FrameLogger` | 40 | 검증용 프레임 로그 CSV (`LOG_FRAMES`) |
+| `Edge_System/focus_launcher.py` | `main` | 184 | 실행기 전체 흐름: 로그인 → 설정 저장 → 얼굴 확인 → `detect.py` 실행, `--always-measure` · `--log-frames` |
+| `Edge_System/focus_launcher.py` | `load_config` | 35 | 저장된 서버 주소 · 아이디 불러오기 (`launcher_config.json`) |
+| `Edge_System/focus_launcher.py` | `save_config` | 46 | 서버 주소 · 아이디만 저장 (비밀번호 · 토큰은 버림) |
+| `Edge_System/focus_launcher.py` | `login_loop` | 148 | 입력 (저장값이 기본값, 비밀번호는 숨김) → 로그인 실패 시 이유 안내 후 재입력 |
+| `Edge_System/focus_launcher.py` | `check_login` | 72 | `POST /api-token-auth/` 로그인 확인 → 실패 이유 한국어 |
+| `Edge_System/focus_launcher.py` | `has_face` | 63 | `faces/<아이디>.yml` 로 얼굴 등록 여부 판단 |
+| `Edge_System/focus_launcher.py` | `ensure_face` | 169 | 얼굴이 없으면 `enroll_face.py` 실행 |
+| `Edge_System/focus_launcher.py` | `build_env` | 102 | `detect.py` 환경변수 (BLOG_* · REMOTE_CONTROL · LOG_FRAMES), 비밀번호는 여기로만 전달 |
+| `Edge_System/focus_launcher.py` | `run_child` | 120 | 자식 프로세스 실행, Ctrl+C 시 정리될 때까지 대기 |
+| `Edge_System/start_focus.bat` | `VENV` | 9 | 더블클릭 실행: venv 찾기 → 없으면 안내 후 종료, 있으면 `focus_launcher.py` 실행 · 창 유지 |
 
 ## Service — `Service_System/`
 | 파일 | 심볼 | 줄 | 역할 |
