@@ -46,19 +46,7 @@ class RecordsTestBase(TestCase):
 
 
 class DayFocusTest(RecordsTestBase):
-    def test_card_shows_author_focus_of_that_day(self):
-        self.session(self.me, at(self.yesterday, 10), focus=3900, distracted=300)   # 1시간 5분
-        self.session(self.me, at(self.today, 9), focus=600)                        # 다른 날
-        self.session(self.other, at(self.yesterday, 10), focus=7200)               # 다른 사용자
-        self.post(self.me, '어제 기록', self.yesterday)
-        html = self.client.get('/records/').content.decode()
-        self.assertIn('어제 기록', html)
-        self.assertIn('그날 순공 1시간 5분', html)
-        self.assertNotIn('그날 순공 2시간', html)
-
-    def test_no_session_that_day(self):
-        self.post(self.me, '측정 없는 날', self.yesterday)
-        self.assertContains(self.client.get('/records/'), '그날 측정 없음')
+    # (예전 '그날 작성자 순공' 표시는 '연결된 측정 구간' 으로 바뀜 → blog/test_record_sessions.py)
 
     def test_map_matches_daily_summary(self):
         self.session(self.me, at(self.yesterday, 10), focus=1000, distracted=50)
@@ -132,11 +120,12 @@ class RecordsPagesTest(RecordsTestBase):
         for label in ('제목', '내용', '사진'):
             self.assertContains(res, label)
 
-    def test_detail_shows_day_focus(self):
-        self.session(self.me, at(self.today, 9), focus=1500)
+    def test_detail_without_linked_sessions(self):
+        self.session(self.me, at(self.today, 9), focus=1500)   # 그날 세션이 있어도 연결하지 않았으면 표시 안 함
         post = self.post(self.me, '상세', self.today)
         res = self.client.get(f'/post/{post.pk}/')
-        self.assertContains(res, '그날 순공 25분')
+        self.assertContains(res, f'{self.today.year}년 {self.today.month}월 {self.today.day}일')
+        self.assertNotContains(res, '연결된 측정')
         self.assertContains(res, '스터디 기록 목록')
 
 
@@ -184,8 +173,11 @@ class ApiUnchangedTest(RecordsTestBase):
         token = Token.objects.create(user=self.me)
         res = self.client.get('/api_root/Post/', HTTP_AUTHORIZATION=f'Token {token.key}')
         self.assertEqual(200, res.status_code)
-        self.assertEqual({'id', 'author', 'author_name', 'title', 'text', 'created_date', 'published_date', 'image'},
-                         set(res.json()[0]))
+        keys = set(res.json()[0])
+        # 예전 필드는 그대로 + 읽기 전용 측정 구간 요약만 추가
+        self.assertTrue({'id', 'author', 'author_name', 'title', 'text', 'created_date', 'published_date', 'image'} <= keys)
+        self.assertEqual({'study_date', 'sessions', 'sessions_focus_sec'},
+                         keys - {'id', 'author', 'author_name', 'title', 'text', 'created_date', 'published_date', 'image'})
 
 
 class WordingTest(RecordsTestBase):

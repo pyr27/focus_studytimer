@@ -9,6 +9,9 @@ class Post(models.Model):
     created_date = models.DateTimeField(default=timezone.now)
     published_date = models.DateTimeField(blank=True, null=True)
     image = models.ImageField(upload_to='images/%Y/%m/%d/', default='images/default_error.png')
+    # 스터디 기록 ↔ 측정 구간 (선택 항목 — 예전 글 · Edge 게시 · 앱 업로드는 비어 있어도 그대로 동작)
+    study_date = models.DateField(null=True, blank=True)   # 기록한 공부 날짜 (없으면 게시일)
+    sessions = models.ManyToManyField('study.StudySession', blank=True, related_name='posts')
 
     class Meta:
         ordering = ['-published_date']  # 최신 게시글이 먼저 오도록

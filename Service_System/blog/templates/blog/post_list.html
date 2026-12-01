@@ -60,8 +60,7 @@
         <p>{{ post.text|truncatechars:90 }}</p>
         <div class="meta">
           <span>{{ post.day|date:"n월 j일" }} · {{ post.author.username }}</span>
-          {% if post.day_focus %}<span class="pill g" title="그날 {{ post.author.username }} 님의 순공부시간">그날 순공 {{ post.day_focus|duration }}</span>
-          {% else %}<span class="pill m">그날 측정 없음</span>{% endif %}
+          {% if post.linked %}<span class="pill g">순공 {{ post.linked.focus_sec|duration }}</span>{% endif %}
         </div>
       </div>
     </a>

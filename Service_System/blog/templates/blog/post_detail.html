@@ -13,6 +13,11 @@
     .post-image{width:100%;border-radius:14px;margin-bottom:16px;display:block}
     .post-text{font-size:15px;white-space:normal}
     #share-msg{font-size:13px;color:#15803D}
+    .linked{background:var(--soft);border-radius:14px;padding:12px 14px;margin-bottom:16px}
+    .linked-head{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute);margin-bottom:6px}
+    .linked-head b{color:var(--navy);font-size:15px}
+    .linked ul{list-style:none;font-size:14px}
+    .linked li{padding:3px 0}
 {% endblock %}
 
 {% block content %}
@@ -21,11 +26,18 @@
   <div class="card">
     <h2>{{ post.title }}</h2>
     <div class="meta">
-      <span><strong>{{ post.author.username }}</strong></span>
-      {% if post.published_date %}<span>· {{ post.published_date|date:"Y년 n월 j일 H:i" }}</span>{% endif %}
-      {% if post.day_focus %}<span class="pill g">그날 순공 {{ post.day_focus|duration }}</span>
-      {% else %}<span class="pill m">그날 측정 없음</span>{% endif %}
+      <span><strong>{{ post.day|date:"Y년 n월 j일 l" }}</strong></span>
+      {% if post.published_date %}<span>· {{ post.published_date|date:"n월 j일 H:i" }} 작성</span>{% endif %}
     </div>
+
+    {% if post.linked %}
+    <section class="linked" aria-label="연결된 측정 구간">
+      <div class="linked-head"><span>연결된 측정</span><b>순공 합계 {{ post.linked.focus_sec|duration }}</b></div>
+      <ul>
+        {% for g in post.linked.groups %}<li>{{ g.label }}</li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
 
     <div class="post-actions">
       <button type="button" class="btn" id="share-btn">링크 복사</button>

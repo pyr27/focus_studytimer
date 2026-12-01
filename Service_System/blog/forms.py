@@ -1,5 +1,9 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.utils import timezone
+
+from study.models import StudySession
+
 from .models import Post, Profile
 from .phone import normalize_phone
 
@@ -10,15 +14,65 @@ class PhotoInput(forms.ClearableFileInput):
     clear_checkbox_label = '사진 지우기'
 
 
+class SessionIdsField(forms.Field):
+    """선택한 측정 묶음들 — 체크박스 값이 '12,13,14' (묶음 안의 세션 id) 이고 여러 개 올 수 있다 → id 집합."""
+    widget = forms.MultipleHiddenInput
+
+    def to_python(self, value):
+        ids = set()
+        for part in value or []:
+            for raw in str(part).split(','):
+                raw = raw.strip()
+                if not raw:
+                    continue
+                if not raw.isdigit():
+                    raise forms.ValidationError('측정 구간 값이 올바르지 않아요.', code='invalid')
+                ids.add(int(raw))
+        return ids
+
+
 class PostForm(forms.ModelForm):
+    """스터디 기록 작성 · 수정. user 를 받아 본인 세션만 연결할 수 있게 검사한다 (측정 구간은 선택 항목)."""
+    sessions = SessionIdsField(required=False, label='측정 구간')
+
     class Meta:
         model = Post
-        fields = ('title', 'text', 'image',)
-        labels = {'title': '제목', 'text': '내용', 'image': '사진'}
+        fields = ('study_date', 'title', 'text', 'image',)
+        labels = {'study_date': '공부한 날짜', 'title': '제목', 'text': '내용', 'image': '사진'}
         widgets = {
+            'study_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
             'text': forms.Textarea(attrs={'rows': 8, 'placeholder': '오늘 공부한 내용, 느낀 점, 내일 할 일을 적어 보세요'}),
             'image': PhotoInput(attrs={'accept': 'image/*'}),
         }
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.fields['study_date'].required = False
+        if not self.is_bound and not self.initial.get('study_date'):
+            self.initial['study_date'] = self.instance.study_date or timezone.localdate()
+
+    def clean(self):
+        data = super().clean()
+        ids = data.get('sessions') or set()
+        if not ids:
+            return data
+        day = data.get('study_date') or timezone.localdate()
+        mine = StudySession.objects.filter(pk__in=ids, user=self.user)
+        if mine.count() != len(ids):  # 없는 id · 다른 사람 세션 → 거부 (어느 쪽인지 알려 주지 않음)
+            self.add_error('sessions', '본인의 측정 구간만 연결할 수 있어요.')
+        elif any(timezone.localdate(s.started_at) != day for s in mine):
+            self.add_error('sessions', '고른 날짜의 측정 구간만 연결할 수 있어요.')
+        return data
+
+    def save(self, commit=True):
+        post = super().save(commit=commit)
+        if commit:
+            self.save_sessions(post)
+        return post
+
+    def save_sessions(self, post):
+        post.sessions.set(self.cleaned_data.get('sessions') or [])
 
 
 class LoginForm(AuthenticationForm):
