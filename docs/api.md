@@ -5,7 +5,7 @@ Base: `https://pyr.pythonanywhere.com` · 인증: `Authorization: Token <token>`
 | Method | Path | 설명 | 권한 |
 |---|---|---|---|
 | POST | `/api-token-auth/` | username/password → token | - |
-| GET/POST/PUT/PATCH/DELETE | `/api_root/Post/` | 게시글 = 웹 '스터디 기록' · 앱 '기록' 탭 · Edge `UPLOAD_POSTS` 게시 (응답 형식 예전 그대로) | **Token 필수**, 본인 글만 조회 · 수정 · 삭제 (다른 사람 글은 404), 작성자 = Token 사용자 (본문의 `author` 는 무시) |
+| GET/POST/PUT/PATCH/DELETE | `/api_root/Post/` | 게시글 = 웹 '스터디 기록' · 앱 '기록' 탭 · Edge `UPLOAD_POSTS` 게시 (예전 필드 그대로 + 읽기 전용 `study_date` · `sessions` · `sessions_focus_sec`) | **Token 필수**, 본인 글만 조회 · 수정 · 삭제 (다른 사람 글은 404), 작성자 = Token 사용자 (본문의 `author` 는 무시) |
 | POST | `/api/sessions/` | 세션 생성 `{client_uuid, started_at, ended_at, present_sec, distracted_sec}` (멱등) ✅ | owner |
 | GET | `/api/sessions/?date=YYYY-MM-DD` · `/api/sessions/{id}/` | 내 세션 목록 / 1건 ✅ | owner |
 | POST | `/api/events/` | 상태 전이 이벤트 `{type, at, session_uuid?}` ✅ | owner |
@@ -260,9 +260,25 @@ image=<note.jpg>
 {"badges": [{"code": "first_session", "name": "첫 측정", "description": "…", "earned": true, "earned_at": "…"}, …], "streak": 3}
 ```
 
+## 스터디 기록 ↔ 측정 구간
+- 웹 작성 · 수정 화면에서 공부한 날짜(기본 오늘)를 고르면 그날 본인 세션을 **10분 이하 간격 묶음**으로 보여 주고, 묶음 단위로 여러 개 연결 (선택 항목)
+- 본인 세션 · 고른 날짜의 세션만 연결 가능 (다른 사람 세션 id 는 400 폼 오류). 그날 세션이 없으면 안내만 하고 글은 저장
+- `GET /records/sessions/?date=YYYY-MM-DD` (웹 세션 로그인) → 그날 묶음 `{"date", "groups": [{"key": "12,13", "label": "16:02 ~ 17:58 · 순공 1시간 52분 · 딴짓 4분", "focus_sec", "count"}]}`
+- `/api_root/Post/` 응답에 읽기 전용으로 추가 (POST · PATCH 로는 바꿀 수 없음, 예전 호출 그대로):
+```json
+{"id": 7, "...": "예전 필드 그대로", "study_date": "2026-12-01", "sessions_focus_sec": 6720.0,
+ "sessions": [{"id": 12, "started_at": "2026-12-01T16:02:00+09:00", "ended_at": "2026-12-01T16:40:00+09:00", "focus_sec": 2220.0}]}
+```
+- 목록(웹 `/records/` · 앱 기록 탭): 날짜별 묶음(공부한 날짜, 없으면 게시일) · "12월 1일 · 16:02~17:58 · 순공 1시간 52분" → 제목 → 내용 3줄, 사진은 있을 때만 작은 썸네일
+
 ## 데모 데이터
-`python manage.py seed_demo [--password <값>] [--reset]` — demo · demo_minsu · demo_jieun · demo_hyun · demo_sora,
-최근 14일 세션 · 목표 · 친구 3명 + 받은 요청 1건. 이름이 demo 로 시작하는 계정만 만들고 고친다 (비밀번호를 안 주면 무작위로 만들어 출력).
+```bash
+DEMO_PASSWORD=<비밀번호> python manage.py seed_demo --friend-of <내 아이디>   # 비밀번호는 환경변수 또는 실행 중 입력
+python manage.py seed_demo --reset                                            # 데모 계정과 그 데이터만 삭제
+```
+- 계정 `demo_friend1` · `demo_friend2` (전화번호는 번호 형식이 아닌 값 → 친구 찾기에 안 나옴)
+- 각자 최근 7일 세션(하루 1~4시간, 딴짓 포함, 쉬는 날 1~2일) + 스터디 기록 2~3건(그날 세션 연결). 여러 번 실행해도 중복 없음
+- `--friend-of` 사용자와는 **친구 관계만** 맺고 그 사용자의 세션 · 기록 · 목표 · 통계는 만들거나 고치지 않는다
 
 ## 오류 규약
 - 401 토큰 없음/무효 · 403 권한 없음 · 404 타인 리소스(존재 숨김) · 429 스로틀 · 400 검증 실패(`{"field":["msg"]}`)

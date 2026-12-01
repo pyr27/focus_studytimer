@@ -53,13 +53,13 @@
 | `Service_System/mysite/urls.py` | `api-token-auth/` | 16 | 토큰 발급 (`obtain_auth_token`) |
 | `Service_System/blog/urls.py` | `post_list` | 10 | 스터디 기록 목록 주소 `/records/` (예전 블로그, url name 유지) |
 | `Service_System/blog/urls.py` | `blog_redirect` | 11 | 예전 주소 `/blog/` → `/records/` 이동 (검색어 유지) |
-| `Service_System/blog/views.py` | `attach_day_focus` | 31 | 스터디 기록 카드에 그날 작성자 순공 붙이기 (`study.stats.daily_focus_map`) |
-| `Service_System/blog/views.py` | `default_title` | 43 | 작성 화면 제목 기본값 '12월 1일 공부 기록' |
-| `Service_System/blog/views.py` | `post_list` | 55 | 내 스터디 기록 카드 목록 · 검색 · 12개씩 페이지 (로그인 필수, 공통평가 02 게시글) |
-| `Service_System/blog/views.py` | `post_new` | 74 | 기록 쓰기 (`@login_required` 73) |
-| `Service_System/blog/views.py` | `post_delete` | 101 | 기록 삭제 — 본인 글만, 다른 사람 글은 404 (`@login_required` 100) |
-| `Service_System/blog/views.py` | `signup` | 115 | 회원가입 (비활성 생성 → 관리자 승인, 완료 후 `/dashboard/`) |
-| `Service_System/blog/views.py` | `IntruderImage` | 137 | 게시글 REST API `/api_root/Post/` (Edge · 앱 스터디 기록 탭) |
+| `Service_System/blog/views.py` | `attach_record_meta` | 35 | 글마다 공부한 날짜 · 사진 여부 · 연결된 측정 구간 요약 붙이기 |
+| `Service_System/blog/views.py` | `default_title` | 66 | 작성 화면 제목 기본값 '12월 1일 공부 기록' |
+| `Service_System/blog/views.py` | `post_list` | 78 | 내 스터디 기록 카드 목록 · 검색 · 12개씩 페이지 (로그인 필수, 공통평가 02 게시글) |
+| `Service_System/blog/views.py` | `post_new` | 104 | 기록 쓰기 (`@login_required` 103) |
+| `Service_System/blog/views.py` | `post_delete` | 145 | 기록 삭제 — 본인 글만, 다른 사람 글은 404 (`@login_required` 144) |
+| `Service_System/blog/views.py` | `signup` | 159 | 회원가입 (비활성 생성 → 관리자 승인, 완료 후 `/dashboard/`) |
+| `Service_System/blog/views.py` | `IntruderImage` | 181 | 게시글 REST API `/api_root/Post/` (Edge · 앱 스터디 기록 탭) |
 | `Service_System/study/models.py` | `StudySession` | 9 | 공부 세션 (present · distracted · focus 초, client_uuid 유일) |
 | `Service_System/study/models.py` | `MeasureState` | 33 | 사용자별 측정 시작/종료 상태 · Edge 실시간 상태 |
 | `Service_System/study/models.py` | `FocusEvent` | 64 | 상태 전이 이벤트 |
@@ -84,9 +84,9 @@
 | `Service_System/study/web.py` | `dashboard` | 28 | 웹 대시보드 (`@login_required` 27) |
 | `Service_System/study/web.py` | `control_toggle` | 64 | 대시보드 측정 시작/종료 버튼 (`@login_required` · `@require_POST` 62–63) |
 | `Service_System/blog/phone.py` | `normalize_phone` | 13 | 전화번호 휴대폰 형식 검증 · 숫자만으로 정규화 (가입 · 친구 찾기 공용) |
-| `Service_System/blog/views.py` | `own_post_or_404` | 49 | 스터디 기록 본인 글만 — 다른 사람 글은 관리자라도 404 |
-| `Service_System/blog/views.py` | `safe_next` | 108 | 가입 뒤 돌아갈 주소 (초대 링크), 외부 주소 무시 |
-| `Service_System/blog/views.py` | `IntruderImage.get_queryset` | 151 | `/api_root/Post/` 본인 글만 (Token 필수) |
+| `Service_System/blog/views.py` | `own_post_or_404` | 72 | 스터디 기록 본인 글만 — 다른 사람 글은 관리자라도 404 |
+| `Service_System/blog/views.py` | `safe_next` | 152 | 가입 뒤 돌아갈 주소 (초대 링크), 외부 주소 무시 |
+| `Service_System/blog/views.py` | `IntruderImage.get_queryset` | 195 | `/api_root/Post/` 본인 글만 (Token 필수) |
 | `Service_System/study/models.py` | `Friendship` | 119 | 친구 요청 → 수락 (두 사람 사이 1행) |
 | `Service_System/study/models.py` | `FriendInvite` | 147 | 초대 링크 (추측 불가 token · 3일 · 1회) |
 | `Service_System/study/models.py` | `PhoneSearch` | 161 | 전화번호 찾기 횟수 제한 기록 (번호 저장 안 함) |
@@ -111,15 +111,22 @@
 | `Service_System/study/web.py` | `friend_invite` | 124 | 초대 링크 화면 (수락하면 친구) (데코레이터 123) |
 | `Service_System/study/web.py` | `ranking_page` | 150 | 웹 친구 랭킹 (오늘 / 이번 주) (데코레이터 149) |
 | `Service_System/study/web.py` | `goal_update` | 165 | 대시보드 일일 목표 설정 (데코레이터 163–164) |
-| `Service_System/study/management/commands/seed_demo.py` | `Command` | 39 | `manage.py seed_demo` 데모 계정 · 세션 · 친구 · 목표 |
+| `Service_System/study/management/commands/seed_demo.py` | `Command` | 44 | `manage.py seed_demo` 데모 친구 2명 · 7일 세션 · 기록, `--friend-of` |
+| `Service_System/blog/records.py` | `group_sessions` | 26 | 측정 세션 → 10분 이하 간격 묶음 (작성 화면 · 상세 · 목록) |
+| `Service_System/blog/records.py` | `summary` | 55 | 연결된 구간 요약 (시작 ~ 끝 · 순공 합계 · 묶음) |
+| `Service_System/blog/forms.py` | `PostForm` | 34 | 스터디 기록 폼: 날짜 · 측정 구간(본인 · 같은 날짜만) · 제목 · 내용 · 사진 |
+| `Service_System/blog/forms.py` | `SessionIdsField` | 17 | 선택한 묶음들 → 세션 id 집합 |
+| `Service_System/blog/views.py` | `editor_context` | 46 | 작성 · 수정 화면: 고른 날짜의 묶음 · 선택 상태 · 합계 |
+| `Service_System/blog/views.py` | `record_sessions` | 134 | `/records/sessions/?date=` 그날 본인 묶음 (JSON) (데코레이터 133) |
+| `Service_System/blog/serializers.py` | `LinkedSessionSerializer` | 7 | `/api_root/Post/` 의 연결된 세션 요약 (읽기 전용) |
 
 ## Client — `Client_System/app/src/main/java/com/example/mw_project/`
 | 파일 | 심볼 | 줄 | 역할 |
 |---|---|---|---|
-| `MainActivity.kt` | `MainShell` | 115 | 로그인 후 화면 틀 (상단 헤더 + 탭 전환) |
-| `MainActivity.kt` | `BottomTabs` | 184 | 하단 탭 (홈 · 달력 · 기록) |
-| `MainActivity.kt` | `PhotoBlogScreen` | 244 | 스터디 기록 탭 (예전 포토블로그, 공통평가 02) |
-| `MainActivity.kt` | `syncPosts` | 257 | `PhotoBlogScreen` 안의 게시글 동기화 |
+| `MainActivity.kt` | `MainShell` | 125 | 로그인 후 화면 틀 (상단 헤더 + 탭 전환) |
+| `MainActivity.kt` | `BottomTabs` | 194 | 하단 탭 (홈 · 달력 · 기록) |
+| `MainActivity.kt` | `PhotoBlogScreen` | 254 | 스터디 기록 탭 (예전 포토블로그, 공통평가 02) |
+| `MainActivity.kt` | `syncPosts` | 267 | `PhotoBlogScreen` 안의 게시글 동기화 |
 | `auth/LoginScreen.kt` | `LoginScreen` | 59 | 로그인 → 토큰 저장 |
 | `home/HomeScreen.kt` | `HomeState` | 102 | 홈 데이터 상태 (오늘 집계 · 실시간 상태) |
 | `home/HomeScreen.kt` | `MeasureCard` | 269 | 측정 시작/종료 카드 |
@@ -136,5 +143,8 @@
 | `home/HomeScreen.kt` | `GoalRing` | 381 | 목표 대비 달성률 링 (100% 넘으면 실제 값) |
 | `home/HomeScreen.kt` | `GoalDialog` | 402 | 일일 목표 선택 (10분 단위) |
 | `home/HomeScreen.kt` | `BadgesCard` | 430 | 뱃지 카드 |
+| `data/Records.kt` | `parsePosts` | 12 | `/api_root/Post/` 파싱 (study_date · sessions, 예전 응답도) |
+| `data/Records.kt` | `whenLine` | 49 | 목록 첫 줄 '12월 1일 · 16:02~17:58 · 순공 …' |
+| `MainActivity.kt` | `RecordRow` | 475 | 기록 목록 한 줄 (측정 시간 → 제목 → 내용, 사진은 작은 썸네일) |
 
 확인 방법 (예): `git grep -n "def step" -- Edge_System/presence.py`

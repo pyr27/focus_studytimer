@@ -46,7 +46,8 @@ Edge  (5초마다)  ── PUT /api/status/ {state, present_sec…} ─▶ 서�
 | server | `study/friends.py` · `friends_api.py` | 친구 (S4): 전화번호 찾기(정확히 일치 · 표시 이름만 · 1시간 10번) · 요청/수락/거절/삭제 · 초대 링크(3일 · 1회), 웹 `/friends/` | |
 | server | `study/ranking.py` | 친구 랭킹 (#21): 나 + 수락된 친구, 오늘 / 이번 주, 캐시 키에 참가자 · 집계 세대 | |
 | server | `study/goals.py` | 일일 목표 · 달성률 · 뱃지 판정 (#20), 세션 저장 신호에서 판정 | |
-| server | `study/management/commands/seed_demo.py` | 데모 계정 · 세션 · 친구 · 목표 | |
+| server | `blog/records.py` | 스터디 기록 ↔ 측정 구간: 10분 이하 간격 묶음 · 구간 문구 · 요약 (작성 화면 · 목록 · 상세 · API 공용) | |
+| server | `study/management/commands/seed_demo.py` | 데모 친구 2명 · 7일 세션 · 기록, `--friend-of` (그 사용자 데이터는 건드리지 않음) | |
 | android | `friends/` | 랭킹 탭 (오늘 / 이번 주) · 친구 탭 (찾기 · 요청 · 초대 링크 복사/보내기 · 내 번호) | |
 | android | `MainActivity.kt` → 패키지 분리 | `auth/ home/ calendar/ ranking/ note/` (신규) | ML Kit 부분 ✔ |
 | android | `note/` · `ml/` | 오늘의 메모 작성 · 수정 (C5): 달력에서 날짜 → 메모 카드 → 편집 화면, 사진 첨부 시 `ml/ImageLabels.kt`(기록 탭과 공용 ML Kit 라벨링, 기기 안에서 분석) → 상위 라벨 5개를 태그로, `/api/notes/` multipart 업로드 (긴 변 1600px JPEG 로 줄여서) | ML Kit 부분 ✔ |
@@ -63,6 +64,7 @@ Friendship(requester, recipient, status[pending|accepted], via_invite, accepted_
 FriendInvite(token unique, inviter, expires_at, used_by?, used_at?)                    # 3일 · 1회 (S4)
 PhoneSearch(user, at)                      # 전화번호 찾기 횟수 제한용 (번호는 저장 안 함)
 blog.Profile(user, phone unique)           # 숫자만, 본인 외 비노출
+blog.Post(+ study_date?, sessions[] → StudySession)   # 스터디 기록 ↔ 측정 구간 (선택, 본인 · 같은 날짜 세션만)
 ```
 `client_uuid` 로 오프라인 큐 재전송 시 중복 생성 방지 (멱등 POST).
 

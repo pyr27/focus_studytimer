@@ -39,7 +39,7 @@ python manage.py createsuperuser
 python manage.py runserver 0.0.0.0:8000
 ```
 - 웹 화면: `/` 서비스 소개(로그인 상태면 대시보드로) · `/accounts/login/` · `/signup/`(가입하면 바로 로그인) · `/dashboard/`(목표 · 뱃지) · `/records/` 스터디 기록(본인 글만, 예전 `/blog/`) · `/ranking/` 친구 랭킹 · `/friends/` 친구
-- 데모 데이터: `python manage.py seed_demo --password <비밀번호>` (demo 계정 + 친구 · 세션 · 목표)
+- 데모 데이터: `python manage.py seed_demo --friend-of <내 아이디>` — 데모 친구 2명 · 7일 세션 · 기록 (비밀번호는 `DEMO_PASSWORD` 환경변수 또는 입력, `--reset` 으로 삭제)
 - 배포(Pythonanywhere): WSGI 설정 파일에서 `DJANGO_SECRET_KEY` 를 지정하고 `python manage.py collectstatic` · `migrate` 후 Reload
 - 테스트: `python manage.py test`
 
