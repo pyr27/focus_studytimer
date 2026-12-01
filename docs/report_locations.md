@@ -1,0 +1,78 @@
+# 보고서용 코드 위치표
+
+보고서에서 인용하는 주요 심볼의 최종 경로와 줄 번호 (`chore/submission-format` 기준, 폴더 이름 변경 후).
+줄 번호는 정의 줄(`def` · `class` · `fun`)이며, 데코레이터 · `@Composable` 은 그 바로 위에 있다.
+
+## Edge — `Edge_System/`
+| 파일 | 심볼 | 줄 | 역할 |
+|---|---|---|---|
+| `Edge_System/detect.py` | `run` | 77 | YOLOv5 추론 루프 — 프레임마다 검출 결과를 측정 모듈에 넘김 |
+| `Edge_System/changedetection.py` | `ChangeDetection` | 9 | 공통평가 02 검출 변화 감지 (침입자 사진 게시글) |
+| `Edge_System/changedetection.py` | `ChangeDetection.add` | 29 | 이전 프레임과 검출 결과 비교 → 변화 시 게시글 생성 |
+| `Edge_System/api_client.py` | `ApiClient.enqueue` | 134 | 오프라인 큐 적재 → 백그라운드 전송 (E4) |
+| `Edge_System/api_client.py` | `ApiClient.send_session` | 222 | 세션 전송 `POST /api/sessions/` (client_uuid 중복 방지) |
+| `Edge_System/api_client.py` | `ApiClient.send_event` | 226 | 상태 전이 이벤트 전송 `POST /api/events/` |
+| `Edge_System/api_client.py` | `ApiClient.send_post` | 233 | 사진 게시글 업로드 (`UPLOAD_POSTS` 일 때만) |
+| `Edge_System/presence.py` | `FocusTracker` | 78 | 재석 · 딴짓 상태머신 (IDLE / PRESENT / DISTRACTED) |
+| `Edge_System/presence.py` | `FocusTracker.step` | 115 | 프레임 1개 판정 → 상태 전이 · 시간 누적 |
+| `Edge_System/presence.py` | `MeasureGate` | 191 | 측정 시작/종료(원격 제어)에 따라 측정 켜고 끄기 |
+| `Edge_System/presence.py` | `MeasureGate.step` | 202 | 측정 OFF 면 진행 중 세션을 닫고 이후 프레임 무시, ON 이면 `FocusTracker.step` |
+| `Edge_System/presence.py` | `PresenceDetection` | 267 | 얼굴 식별 + 측정 + 서버 보고를 묶는 Edge 본체 |
+| `Edge_System/presence.py` | `PresenceDetection.is_owner` | 329 | YOLO person 영역 → Haar 얼굴 → LBPH 로 등록 사용자 판정 |
+| `Edge_System/presence.py` | `PresenceDetection.update` | 356 | 프레임마다 호출: 본인 · 폰 판정 → 상태머신 → 오버레이 |
+| `Edge_System/presence.py` | `PresenceDetection.owner_only` | 432 | 등록 사용자만 있는 프레임이면 True → 침입자 판정에서 제외 |
+| `Edge_System/params.py` | `is_phone` | 40 | 휴대폰 판정 클래스 (`cell phone` · `remote`, V6) |
+| `Edge_System/remote_control.py` | `RemoteControl` | 21 | 서버 측정 제어값 조회기 |
+| `Edge_System/remote_control.py` | `RemoteControl.poll_once` | 48 | 상태 보고 `PUT /api/status/` + 제어값 확인 `GET /api/control/` 1회 |
+| `Edge_System/offline_queue.py` | `backoff_delay` | 48 | 지수 백오프 대기 시간 (E4) |
+| `Edge_System/offline_queue.py` | `OfflineQueue` | 55 | SQLite 오프라인 큐 (재시작 후에도 유지) |
+| `Edge_System/evaluate.py` | `evaluate` | 269 | 프레임 로그 vs 정답(GT) 비교 → 오차 지표 (검증) |
+| `Edge_System/gt_logger.py` | `GtWriter` | 48 | 정답 라벨 기록기 (키 입력 → CSV) |
+| `Edge_System/frame_logger.py` | `FrameLogger` | 40 | 검증용 프레임 로그 CSV (`LOG_FRAMES`) |
+
+## Service — `Service_System/`
+| 파일 | 심볼 | 줄 | 역할 |
+|---|---|---|---|
+| `Service_System/mysite/urls.py` | `api-token-auth/` | 12 | 토큰 발급 (`obtain_auth_token`) |
+| `Service_System/blog/views.py` | `post_list` | 20 | 게시글 목록 (공통평가 02) |
+| `Service_System/blog/views.py` | `post_delete` | 68 | 게시글 삭제 (`@login_required` 67) |
+| `Service_System/blog/views.py` | `IntruderImage` | 95 | 게시글 REST API `/api_root/Post/` |
+| `Service_System/study/models.py` | `StudySession` | 9 | 공부 세션 (present · distracted · focus 초, client_uuid 유일) |
+| `Service_System/study/models.py` | `MeasureState` | 33 | 사용자별 측정 시작/종료 상태 · Edge 실시간 상태 |
+| `Service_System/study/models.py` | `FocusEvent` | 64 | 상태 전이 이벤트 |
+| `Service_System/study/models.py` | `note_image_path` | 93 | 공부 기록 사진 경로 (무작위 파일 이름) |
+| `Service_System/study/models.py` | `StudyNote` | 99 | 공부 기록 (사용자 · 날짜당 1개, ML Kit 태그) |
+| `Service_System/study/views.py` | `parse_date` | 23 | `?date=` 파라미터 해석 |
+| `Service_System/study/views.py` | `OwnedViewSet` | 34 | 본인 데이터만 조회 · 생성하는 공통 뷰셋 |
+| `Service_System/study/views.py` | `StudySessionViewSet` | 48 | `/api/sessions/` (`create` 53: client_uuid 중복 시 기존 건 반환) |
+| `Service_System/study/views.py` | `FocusEventViewSet` | 82 | `/api/events/` (`create` 87: 같은 이벤트 재전송 시 기존 건 반환) |
+| `Service_System/study/views.py` | `StudyNoteViewSet` | 106 | `/api/notes/` 공부 기록 CRUD (Token 필수, 본인 것만) |
+| `Service_System/study/views.py` | `daily_stats` | 140 | `GET /api/stats/daily/` (데코레이터 137–139) |
+| `Service_System/study/views.py` | `monthly_stats` | 150 | `GET /api/stats/monthly/` (데코레이터 147–149) |
+| `Service_System/study/views.py` | `control` | 164 | `GET · PUT /api/control/` 측정 시작/종료 (데코레이터 161–163) |
+| `Service_System/study/views.py` | `status_view` | 178 | `GET · PUT /api/status/` Edge 실시간 상태 (데코레이터 175–177) |
+| `Service_System/study/stats.py` | `invalidate_stats` | 32 | 사용자 집계 캐시 무효화 |
+| `Service_System/study/stats.py` | `cached_stats` | 36 | 집계 60초 캐시 (HIT / MISS) |
+| `Service_System/study/stats.py` | `live_status` | 47 | 실시간 측정 상태 (15초 넘게 보고 없으면 OFFLINE) |
+| `Service_System/study/stats.py` | `monthly_summary` | 100 | 월 집계 (날짜별 순공, 빈 날 0) |
+| `Service_System/study/signals.py` | `_invalidate_user_stats` | 12 | 세션 저장 · 삭제 시 캐시 무효화 (`@receiver` 10–11) |
+| `Service_System/study/web.py` | `dashboard` | 16 | 웹 대시보드 (`@login_required` 15) |
+| `Service_System/study/web.py` | `control_toggle` | 42 | 대시보드 측정 시작/종료 버튼 (`@login_required` · `@require_POST` 40–41) |
+
+## Client — `Client_System/app/src/main/java/com/example/mw_project/`
+| 파일 | 심볼 | 줄 | 역할 |
+|---|---|---|---|
+| `MainActivity.kt` | `MainShell` | 111 | 로그인 후 화면 틀 (상단 헤더 + 탭 전환) |
+| `MainActivity.kt` | `BottomTabs` | 168 | 하단 탭 (홈 · 달력 · 블로그) |
+| `MainActivity.kt` | `PhotoBlogScreen` | 228 | 포토블로그 화면 (공통평가 02) |
+| `MainActivity.kt` | `syncPosts` | 241 | `PhotoBlogScreen` 안의 게시글 동기화 |
+| `auth/LoginScreen.kt` | `LoginScreen` | 59 | 로그인 → 토큰 저장 |
+| `home/HomeScreen.kt` | `HomeState` | 90 | 홈 데이터 상태 (오늘 집계 · 실시간 상태) |
+| `home/HomeScreen.kt` | `MeasureCard` | 224 | 측정 시작/종료 카드 |
+| `home/HomeScreen.kt` | `FocusTimeCard` | 267 | 오늘 순공시간 · 집중도 카드 |
+| `calendar/CalendarScreen.kt` | `CalendarScreen` | 150 | 달력 히트맵 · 날짜별 세션 (C3) |
+| `calendar/CalendarLogic.kt` | `CalendarLogic.heatLevel` | 52 | 순공시간 → 색 단계 0~4 |
+| `note/NoteViews.kt` | `NoteEditorDialog` | 139 | 공부 기록 작성 · 수정 화면 (C5) |
+| `ml/ImageLabels.kt` | `labelImage` | 31 | ML Kit 이미지 라벨링 (기기 안에서) |
+
+확인 방법 (예): `git grep -n "def step" -- Edge_System/presence.py`

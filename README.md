@@ -10,9 +10,9 @@ YOLOv5 + 온디바이스 얼굴 식별로 **등록 사용자가 실제로 앉아
 
 | 디렉터리 | 역할 | 기반 |
 |---|---|---|
-| `edge/` | PC + 웹캠. YOLOv5 검출 → 얼굴 식별 → 상태머신(재석/비움/딴짓) → REST 전송, 오프라인 큐 | 공통평가 02 `YOLOv5/` |
-| `server/` | Django REST (Pythonanywhere). 세션·이벤트·기록·목표·뱃지·친구 모델, 집계·랭킹 API(캐시), 웹 대시보드 | 공통평가 02 `PhotoBlogServer/` |
-| `android/` | Kotlin/Compose 앱. 로그인, 홈(오늘 순공·집중도), 달력 히트맵·뱃지, 친구 랭킹, 공부 기록(ML Kit 태깅) | 공통평가 02 `PhotoViewer/` |
+| `Edge_System/` | PC + 웹캠. YOLOv5 검출 → 얼굴 식별 → 상태머신(재석/비움/딴짓) → REST 전송, 오프라인 큐 | 공통평가 02 `YOLOv5/` |
+| `Service_System/` | Django REST (Pythonanywhere). 세션·이벤트·기록·목표·뱃지·친구 모델, 집계·랭킹 API(캐시), 웹 대시보드 | 공통평가 02 `PhotoBlogServer/` |
+| `Client_System/` | Kotlin/Compose 앱. 로그인, 홈(오늘 순공·집중도), 달력 히트맵·뱃지, 친구 랭킹, 공부 기록(ML Kit 태깅) | 공통평가 02 `PhotoViewer/` |
 | `docs/` | PRD, 아키텍처, API 명세, 스프린트 계획, 계획서/보고서 | — |
 
 ## 일정 (제출 12/8)
@@ -21,17 +21,68 @@ YOLOv5 + 온디바이스 얼굴 식별로 **등록 사용자가 실제로 앉아
 | M1 최소 기능 | 11/24 – 12/1 | 재석·딴짓 측정 + 정답 비교 검증 도구 + 세션 API + 앱 홈 + PA 배포 |
 | M2 완성도 | 12/2 – 12/7 | 튜닝·예외 보완, 오프라인 큐, 집계·달력·기록, 최종 실험·보고서 |
 
-핵심: **측정한 순공시간이 실제(직접 기록한 정답)와 얼마나 맞는가**를 수치로 검증 (`edge/` 프레임 로그 · `gt_logger.py` · `evaluate.py`)
+핵심: **측정한 순공시간이 실제(직접 기록한 정답)와 얼마나 맞는가**를 수치로 검증 (`Edge_System/` 프레임 로그 · `gt_logger.py` · `evaluate.py`)
 
 이슈 번호 체계: `E#` Edge · `S#` Server · `C#` Client · `V#` 검증 · `D#` Docs (→ `docs/sprints.md`)
 
-## 빠른 시작
-```bash
-# server
-cd server && python -m venv venv && . venv/bin/activate && pip install -r requirements.txt
-python manage.py migrate && python manage.py createsuperuser && python manage.py runserver 0.0.0.0:8000
-# edge
-cd edge && python -m venv venv && . venv/bin/activate && pip install -r requirements.txt
-python enroll_face.py --name <계정> && python detect.py --source 0
+## 실행 방법
+명령은 Windows PowerShell 기준 (macOS · Linux 는 `venv\Scripts\activate` → `source venv/bin/activate`, `gradlew.bat` → `./gradlew`).
+환경변수 설정: PowerShell `$env:이름 = "값"` · bash `export 이름=값`. 서비스 URL · 조회용 계정은 `url.txt`.
+
+### Service — `Service_System/` (Django REST · 웹 대시보드)
+```powershell
+cd Service_System
+python -m venv venv; venv\Scripts\activate; pip install -r requirements.txt
+$env:DJANGO_DEBUG = "1"            # 로컬 개발만 (배포 서버에서는 설정하지 않음)
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver 0.0.0.0:8000
 ```
-앱·웹에서 **측정 시작**을 눌러야 Edge 가 측정을 시작한다. 주요 환경변수: `REMOTE_CONTROL=0`(항상 측정) · `SHOW_PREVIEW=0`(창 없이 측정) · `PREVIEW_WIDTH=800`(창 시작 너비, 마우스로 크기 조절 가능) · `LOG_FRAMES=1`(검증용 CSV) · `UPLOAD_POSTS=1`(사진 게시, 기본 꺼짐) · `QUEUE_DB`(오프라인 큐 파일, 기본 `edge/queue.sqlite3` — 서버가 꺼져 있던 동안의 세션은 켜지면 자동 전송)
+- 배포(Pythonanywhere): WSGI 설정 파일에서 `DJANGO_SECRET_KEY` 를 지정하고 `python manage.py collectstatic` · `migrate` 후 Reload
+- 테스트: `python manage.py test`
+
+### Edge — `Edge_System/` (PC + 웹캠, YOLOv5 · 얼굴 식별 · 측정)
+```powershell
+cd Edge_System
+python -m venv venv; venv\Scripts\activate; pip install -r requirements.txt
+$env:BLOG_HOST = "<서버 주소>"; $env:BLOG_USER = "<계정>"; $env:BLOG_PASS = "<비밀번호>"
+python enroll_face.py --name <계정>      # 얼굴 등록 (1회, faces/<계정>.yml)
+python detect.py --weights yolov5s.pt --source 0
+```
+- 앱 · 웹의 **측정 시작** 버튼을 눌러야 측정이 시작된다 (`REMOTE_CONTROL` 로 끌 수 있음)
+- 검증 실험: `LOG_FRAMES` 를 켜고 `detect.py` 와 `python gt_logger.py` 를 함께 실행 → `python evaluate.py` (→ `docs/tuning.md`)
+- 테스트: `python -m unittest tests/test_focus_tracker.py tests/test_offline_queue.py …` (전체 목록은 `.github/workflows/ci.yml` 의 edge job)
+
+### Client — `Client_System/` (Android · Kotlin/Compose)
+```powershell
+cd Client_System
+.\gradlew.bat assembleDebug -PfocusApiBaseUrl=<서버 주소>
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+- Android Studio 로 `Client_System/` 을 열어 실행해도 된다 (JDK 17, Android SDK)
+- `-PfocusApiBaseUrl` 을 빼면 에뮬레이터에서 PC 의 로컬 서버(8000번 포트)에 접속한다
+- 테스트: `.\gradlew.bat testDebugUnitTest`
+
+## 환경변수
+값은 적지 않는다 (기본값 · 형식은 오른쪽 파일의 설명 참고). 비밀번호 · 키는 저장소에 넣지 말고 실행 환경에서만 설정한다.
+
+| 구분 | 이름 | 용도 | 정의 위치 |
+|---|---|---|---|
+| Service | `DJANGO_SECRET_KEY` | Django 비밀 키 — **배포 시 필수** (없으면 실행할 때마다 임시 키 생성) | `Service_System/mysite/settings.py` |
+| Service | `DJANGO_DEBUG` | 디버그 모드 (기본 꺼짐, 로컬 개발에서만 켬) | `Service_System/mysite/settings.py` |
+| Edge | `BLOG_HOST` | 서버 주소 | `Edge_System/api_client.py` |
+| Edge | `BLOG_USER` | 서버 계정 (얼굴 등록 이름과 같게) — **필수** | `Edge_System/api_client.py` |
+| Edge | `BLOG_PASS` | 서버 계정 비밀번호 — **필수** | `Edge_System/api_client.py` |
+| Edge | `API_TIMEOUT` | API 요청 제한 시간 | `Edge_System/api_client.py` |
+| Edge | `RETRY_LOGIN_SEC` | 로그인 실패 후 재시도 간격 | `Edge_System/api_client.py` |
+| Edge | `UPLOAD_POSTS` | 공통평가 02 사진 게시글 업로드 (기본 꺼짐) | `Edge_System/api_client.py` |
+| Edge | `QUEUE_DB` | 오프라인 큐 SQLite 파일 경로 | `Edge_System/offline_queue.py` |
+| Edge | `RETRY_BASE_SEC` · `RETRY_MAX_SEC` | 오프라인 큐 재전송 백오프 시작 · 최대 간격 | `Edge_System/offline_queue.py` |
+| Edge | `REMOTE_CONTROL` | 앱 · 웹의 측정 시작/종료 버튼 따르기 (끄면 항상 측정) | `Edge_System/remote_control.py` |
+| Edge | `CONTROL_POLL_SEC` | 측정 제어값 조회 간격 | `Edge_System/remote_control.py` |
+| Edge | `ABSENT_SEC` · `CONFIRM_FRAMES` · `FACE_THRESHOLD` | 세션 종료 기준 · 재석 확정 프레임 수 · 얼굴 식별 임계값 | `Edge_System/presence.py` |
+| Edge | `PHONE_CLASSES` · `PHONE_SEC` · `PHONE_END_SEC` · `PHONE_GAP_SEC` | 딴짓(휴대폰) 판정 클래스 · 시작 · 해제 · 깜빡임 허용 시간 | `Edge_System/params.py` |
+| Edge | `SHOW_PREVIEW` · `PREVIEW_WIDTH` | 미리보기 창 표시 · 시작 너비 | `Edge_System/preview.py` |
+| Edge | `LOG_FRAMES` · `LOG_DIR` | 검증용 프레임 로그 CSV 켜기 · 저장 폴더 | `Edge_System/frame_logger.py` |
+| Client | `ANDROID_HOME` | Android SDK 위치 (`Client_System/local.properties` 가 없을 때) | Gradle |
+| Client | `focusApiBaseUrl` (Gradle 속성, `-P`) | 앱이 접속할 서버 주소 | `Client_System/app/build.gradle.kts` |

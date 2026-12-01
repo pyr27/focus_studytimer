@@ -14,14 +14,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: has
-        run: echo "ok=$([ -f server/requirements.txt ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        run: echo "ok=$([ -f Service_System/requirements.txt ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.has.outputs.ok != 'true'
-        run: echo "server/ 코드 없음 - 건너뜀"
+        run: echo "Service_System/ 코드 없음 - 건너뜀"
       - if: steps.has.outputs.ok == 'true'
         uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - if: steps.has.outputs.ok == 'true'
-        working-directory: server
+        working-directory: Service_System
         run: |
           pip install -r requirements.txt ruff
           ruff check . --select E9,F63,F7,F82 --exclude venv
@@ -34,14 +34,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: has
-        run: echo "ok=$([ -f edge/presence.py ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        run: echo "ok=$([ -f Edge_System/presence.py ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.has.outputs.ok != 'true'
-        run: echo "edge/ 코드 없음 - 건너뜀"
+        run: echo "Edge_System/ 코드 없음 - 건너뜀"
       - if: steps.has.outputs.ok == 'true'
         uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - if: steps.has.outputs.ok == 'true'
-        working-directory: edge
+        working-directory: Edge_System
         run: |
           pip install ruff
           ruff check api_client.py offline_queue.py params.py remote_control.py preview.py presence.py changedetection.py enroll_face.py frame_logger.py gt_logger.py evaluate.py --select E9,F63,F7,F82
@@ -54,9 +54,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: has
-        run: echo "ok=$([ -f android/gradlew ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        run: echo "ok=$([ -f Client_System/gradlew ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.has.outputs.ok != 'true'
-        run: echo "android/ 코드 없음 - 건너뜀"
+        run: echo "Client_System/ 코드 없음 - 건너뜀"
       - if: steps.has.outputs.ok == 'true'
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
@@ -64,5 +64,5 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       # ubuntu-latest 에 Android SDK 기본 설치 → setup-android 생략 (라이선스 오류 회피)
       - if: steps.has.outputs.ok == 'true'
-        working-directory: android
+        working-directory: Client_System
         run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon

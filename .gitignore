@@ -6,21 +6,21 @@ __pycache__/
 .coverage
 htmlcov/
 # django
-server/db.sqlite3
-server/media/images/
-server/media/notes/
+Service_System/db.sqlite3
+Service_System/media/images/
+Service_System/media/notes/
 # edge
-edge/runs/
-edge/faces/
-edge/*.pt
-edge/queue.sqlite3
+Edge_System/runs/
+Edge_System/faces/
+Edge_System/*.pt
+Edge_System/queue.sqlite3
 # android
-android/.gradle/
-android/build/
-android/app/build/
-android/.idea/
-android/local.properties
-android/.kotlin/
+Client_System/.gradle/
+Client_System/build/
+Client_System/app/build/
+Client_System/.idea/
+Client_System/local.properties
+Client_System/.kotlin/
 # os / editors
 .DS_Store
 Thumbs.db
