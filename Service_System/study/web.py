@@ -35,7 +35,7 @@ def dashboard(request):
         'is_today': day == today,
         'summary': summary,
         'focus_pct': round(summary['focus_rate'] * 100),
-        # 구성 막대: 재석 대비 순공 · 딴짓 비율 (%)
+        # 구성 막대: 착석 대비 순공 · 딴짓 비율 (%)
         'bar_focus': round(summary['focus_sec'] / present * 100, 1) if present else 0,
         'bar_distracted': round(summary['distracted_sec'] / present * 100, 1) if present else 0,
         'sessions': sessions,

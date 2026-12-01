@@ -320,17 +320,17 @@ private fun FocusRing(rate: Double, empty: Boolean) {
     }
 }
 
-/** 카드 2: 재석 · 딴짓 · 순공 구성 막대 */
+/** 카드 2: 착석 · 딴짓 · 순공 구성 막대 */
 @Composable
 private fun BreakdownCard(s: DailyStats) {
     FocusCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CardLabel("재석 시간 구성")
+            CardLabel("착석 시간 구성")
             Spacer(Modifier.weight(1f))
             Pill("집중도 ${if (s.isEmpty) "–" else Format.percent(s.focusRate)}", FocusIndigo, FocusIndigoSoft)
         }
         Spacer(Modifier.height(10.dp))
-        // 순공(인디고→그린) + 딴짓(주황) = 재석
+        // 순공(인디고→그린) + 딴짓(주황) = 착석
         val focusFrac = if (s.presentSec > 0) (s.focusSec / s.presentSec).toFloat().coerceIn(0f, 1f) else 0f
         val distFrac = if (s.presentSec > 0) (s.distractedSec / s.presentSec).toFloat().coerceIn(0f, 1f - focusFrac) else 0f
         Row(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)).background(FocusTrack)) {
@@ -343,7 +343,7 @@ private fun BreakdownCard(s: DailyStats) {
             if (rest > 0.0001f) Spacer(Modifier.weight(rest))
         }
         Spacer(Modifier.height(12.dp))
-        StatRow("재석 시간", Format.duration(s.presentSec), FocusInk)
+        StatRow("착석 시간", Format.duration(s.presentSec), FocusInk)
         StatRow("딴짓 시간", Format.duration(s.distractedSec), FocusOrange)
         StatRow("순공부시간", Format.duration(s.focusSec), FocusIndigo)
         Spacer(Modifier.height(4.dp))

@@ -69,8 +69,8 @@ class FocusEvent(models.Model):
     DISTRACTED_START = 'distracted_start'
     DISTRACTED_END = 'distracted_end'
     TYPE_CHOICES = [
-        (PRESENT_START, '재석 시작'),
-        (PRESENT_END, '재석 종료'),
+        (PRESENT_START, '착석 시작'),
+        (PRESENT_END, '착석 종료'),
         (DISTRACTED_START, '딴짓 시작'),
         (DISTRACTED_END, '딴짓 종료'),
     ]

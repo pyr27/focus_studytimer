@@ -129,22 +129,22 @@
     </section>
 
     <section class="card">
-      <div class="row"><h3>재석 시간 구성</h3>
+      <div class="row"><h3>착석 시간 구성</h3>
         <span class="pill b">집중도 {% if summary.sessions %}{{ focus_pct }}%{% else %}–{% endif %}</span></div>
       <div class="bar" role="img" aria-label="순공 {{ bar_focus }}%, 딴짓 {{ bar_distracted }}%">
         <div class="f" style="width:{{ bar_focus }}%"></div><div class="d" style="width:{{ bar_distracted }}%"></div>
       </div>
-      <div class="stat"><i style="background:var(--ink)"></i><span>재석 시간</span><b>{{ summary.present_sec|duration }}</b></div>
+      <div class="stat"><i style="background:var(--ink)"></i><span>착석 시간</span><b>{{ summary.present_sec|duration }}</b></div>
       <div class="stat"><i style="background:var(--orange)"></i><span>딴짓 시간</span><b style="color:var(--orange)">{{ summary.distracted_sec|duration }}</b></div>
       <div class="stat"><i style="background:var(--navy)"></i><span>순공부시간</span><b style="color:var(--navy)">{{ summary.focus_sec|duration }}</b></div>
-      <p class="note">딴짓 = 휴대폰 사용 감지 기준 · 집중도 = 순공 ÷ 재석</p>
+      <p class="note">딴짓 = 휴대폰 사용 감지 기준 · 집중도 = 순공 ÷ 착석</p>
     </section>
 
     <section class="card span2">
       <h3>최근 세션 (최신 {{ sessions|length }}건)</h3>
       {% if sessions %}
       <table>
-        <thead><tr><th>날짜</th><th>시간</th><th class="hide-sm">재석</th><th>딴짓</th><th class="num">순공</th></tr></thead>
+        <thead><tr><th>날짜</th><th>시간</th><th class="hide-sm">착석</th><th>딴짓</th><th class="num">순공</th></tr></thead>
         <tbody>
         {% for s in sessions %}
           <tr>

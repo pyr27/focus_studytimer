@@ -82,7 +82,7 @@ Content-Type: application/json
 같은 사용자가 같은 (`session_uuid`, `type`, `at`) 를 다시 보내면 새로 만들지 않고 기존 건을 **200 OK** 로 반환 (Edge 오프라인 큐 재전송 안전, `session_uuid` 가 있을 때만)
 
 ### `GET /api/stats/daily/?date=2026-11-28` — 하루 집계
-`date` 생략 시 오늘 (Asia/Seoul). 그날 시작한 내 세션의 합계. `focus_rate = focus_sec / present_sec` (재석 0 이면 0).
+`date` 생략 시 오늘 (Asia/Seoul). 그날 시작한 내 세션의 합계. `focus_rate = focus_sec / present_sec` (착석 0 이면 0, `present_sec` = 착석 시간).
 ```json
 200 OK
 {"date": "2026-11-28", "present_sec": 5400.0, "distracted_sec": 600.0, "focus_sec": 4800.0,

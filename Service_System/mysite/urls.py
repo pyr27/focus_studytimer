@@ -2,11 +2,14 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from django.contrib.auth import views as auth_views
 from rest_framework.authtoken.views import obtain_auth_token
+from blog.forms import LoginForm
 from study import web as study_web
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('accounts/login/', auth_views.LoginView.as_view(authentication_form=LoginForm), name='login'),  # 한국어 입력 이름
     path('accounts/', include('django.contrib.auth.urls')),  # 추가: login/logout
     path('', study_web.landing, name='home'),  # 첫 화면: 서비스 소개 (로그인 상태면 /dashboard/)
     path('', include('blog.urls')),  # 스터디 기록 목록 /records/ (/blog/ → /records/), 글 · 회원가입 · /api_root/ 주소는 그대로
