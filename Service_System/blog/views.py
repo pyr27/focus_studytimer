@@ -84,7 +84,8 @@ def signup(request):
             user.save()
             Profile.objects.create(user=user, phone=form.cleaned_data['phone'])
             messages.success(request, "가입 신청이 완료되었습니다. 관리자 승인 후 로그인할 수 있습니다.")
-            return redirect('post_list')
+            # 대시보드로 보낸다 — 승인 전이라 로그인 화면(next=/dashboard/)이 뜨고, 승인 뒤 로그인하면 바로 대시보드
+            return redirect('dashboard')
     else:
         form = SignupForm()
     return render(request, 'registration/signup.html', {'form': form})

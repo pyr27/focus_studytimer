@@ -14,6 +14,7 @@ Edge_System/runs/
 Edge_System/faces/
 Edge_System/*.pt
 Edge_System/queue.sqlite3
+Edge_System/launcher_config.json
 # android
 Client_System/.gradle/
 Client_System/build/

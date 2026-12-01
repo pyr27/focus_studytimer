@@ -66,20 +66,20 @@ class BlogWebTestCase(TestCase):
                                        published_date=now)
 
     def test_home_lists_titles_newest_first_without_body(self):
-        res = self.client.get('/')
+        res = self.client.get('/blog/')
         html = res.content.decode()
         self.assertLess(html.index("최신 글"), html.index("옛날 글"))
         self.assertNotIn("사과", html)
 
     def test_home_shows_login_and_signup_when_logged_out(self):
-        res = self.client.get('/')
+        res = self.client.get('/blog/')
         self.assertContains(res, '/accounts/login/')
         self.assertContains(res, '/signup/')
         self.assertNotContains(res, '/post/new/')
 
     def test_home_shows_new_and_logout_when_logged_in(self):
         self.client.login(username="owner", password="pw12345!")
-        res = self.client.get('/')
+        res = self.client.get('/blog/')
         self.assertContains(res, '/post/new/')
         self.assertContains(res, 'action="/accounts/logout/"')
 
@@ -94,10 +94,10 @@ class BlogWebTestCase(TestCase):
         self.assertContains(res, "로그인")
 
     def test_search(self):
-        res = self.client.get('/', {'q': '바나나'})
+        res = self.client.get('/blog/', {'q': '바나나'})
         self.assertContains(res, "최신 글")
         self.assertNotContains(res, "옛날 글")
-        res = self.client.get('/', {'q': 'owner'})
+        res = self.client.get('/blog/', {'q': 'owner'})
         self.assertContains(res, "옛날 글")
         self.assertNotContains(res, "최신 글")
 
