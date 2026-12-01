@@ -8,7 +8,8 @@ from study import web as study_web
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('accounts/', include('django.contrib.auth.urls')),  # 추가: login/logout
-    path('', include('blog.urls')),
+    path('', study_web.landing, name='home'),  # 첫 화면: 서비스 소개 (로그인 상태면 /dashboard/)
+    path('', include('blog.urls')),  # 블로그 목록은 /blog/, 글 · 회원가입 · /api_root/ 주소는 그대로
     path('api-token-auth/', obtain_auth_token),
     path('api/', include('study.urls')),  # 세션 · 이벤트 · 집계 (Token 필수)
     path('dashboard/', study_web.dashboard, name='dashboard'),  # 웹 대시보드 (세션 로그인)

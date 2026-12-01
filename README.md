@@ -38,6 +38,7 @@ python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver 0.0.0.0:8000
 ```
+- 웹 화면: `/` 서비스 소개(로그인 상태면 대시보드로) · `/accounts/login/` · `/signup/` · `/dashboard/` · `/blog/` (공통평가 02 블로그)
 - 배포(Pythonanywhere): WSGI 설정 파일에서 `DJANGO_SECRET_KEY` 를 지정하고 `python manage.py collectstatic` · `migrate` 후 Reload
 - 테스트: `python manage.py test`
 

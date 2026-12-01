@@ -1,19 +1,24 @@
-{% extends 'blog/base.html' %}
+{% extends 'study/focus_base.html' %}
+
+{% block title %}로그인 · Focus{% endblock %}
 
 {% block content %}
-<h2>로그인</h2>
-{% if form.non_field_errors %}
-<div class="alert alert-danger">
+<div class="card narrow">
+  <h2>로그인</h2>
+  <p class="lead">Edge 와 앱에서 쓰는 계정으로 로그인하세요.</p>
+  {% if form.non_field_errors %}
+  <div class="msg error" role="alert">
     아이디 또는 비밀번호가 올바르지 않거나, 아직 관리자 승인 대기 중인 계정입니다.
-</div>
-{% endif %}
-<form method="post" class="post-form">
+  </div>
+  {% endif %}
+  <form method="post">
     {% csrf_token %}
     {% for field in form %}
     <p>{{ field.label_tag }} {{ field }}</p>
     {% endfor %}
     <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit" class="btn btn-primary">로그인</button>
-</form>
-<p class="signup-hint">계정이 없으신가요? <a href="{% url 'signup' %}">회원가입</a></p>
+    <button type="submit" class="btn solid lg full">로그인</button>
+  </form>
+  <p class="hint signup-hint">계정이 없으신가요? <a href="{% url 'signup' %}">회원가입</a></p>
+</div>
 {% endblock %}

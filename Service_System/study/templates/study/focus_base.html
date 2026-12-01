@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Focus{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    /* 대시보드(study/dashboard.html)와 같은 팔레트 — docs/mockups/mock.html 인디고 + 그린 */
+    :root{--navy:#5B5BD6;--navy-d:#4747B8;--green:#22C55E;--orange:#FF7A59;--bg:#F7F7FB;--ink:#17171F;--mute:#8A8FA3;--track:#E8ECF3;--soft:#EDEDFD}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Noto Sans KR',system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;line-height:1.55;word-break:keep-all;overflow-wrap:break-word}
+    a{color:var(--navy);text-decoration:none}
+    a:hover{text-decoration:underline}
+    .head{background:#fff;border-bottom:1px solid #EFEFF5;padding:14px 16px}
+    .head-in{max-width:960px;margin:0 auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .brand{font-size:20px;font-weight:900;letter-spacing:-.3px;color:var(--ink)}
+    .brand b{color:var(--navy)}
+    .brand:hover{text-decoration:none}
+    .grow{flex:1}
+    .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .btn{display:inline-block;border:1.5px solid var(--navy);color:var(--navy);background:#fff;border-radius:10px;padding:7px 14px;
+         font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;text-align:center}
+    .btn:hover{text-decoration:none;background:var(--soft)}
+    .btn.solid{background:var(--navy);color:#fff}
+    .btn.solid:hover{background:var(--navy-d)}
+    .btn.lg{padding:12px 22px;font-size:16px;border-radius:12px}
+    .btn:focus-visible,input:focus-visible{outline:3px solid #C7C7F3;outline-offset:2px}
+    main{max-width:960px;margin:0 auto;padding:24px 16px 48px}
+    .card{background:#fff;border-radius:18px;padding:24px;box-shadow:0 4px 14px rgba(91,91,214,.08)}
+    .narrow{max-width:420px;margin:0 auto}
+    h2{font-size:22px;font-weight:900;letter-spacing:-.3px;margin-bottom:6px}
+    .lead{color:var(--mute);font-size:14px;margin-bottom:18px}
+    .msg{border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:14px;background:var(--soft);color:var(--navy-d)}
+    .msg.error{background:#FDE2E2;color:#C0392B}
+    .msg.success{background:#E3F5EA;color:#15803D}
+    form p{margin-bottom:14px}
+    label{display:block;font-size:13px;font-weight:700;margin-bottom:4px}
+    input[type=text],input[type=password],input[type=email],input[type=tel]{width:100%;border:1.5px solid var(--track);border-radius:10px;
+         padding:10px 12px;font-family:inherit;font-size:15px;background:#fff}
+    input:focus{border-color:var(--navy);outline:none}
+    .helptext,form p .helptext,form ul{display:block;font-size:12px;color:var(--mute);margin-top:4px}
+    form ul{padding-left:18px}
+    .errorlist{color:#C0392B;font-size:13px;list-style:none;padding:0;margin:4px 0}
+    .full{width:100%}
+    .hint{font-size:14px;color:var(--mute);margin-top:16px;text-align:center}
+    .foot{max-width:960px;margin:0 auto;padding:0 16px 32px;font-size:12px;color:var(--mute);text-align:center}
+    {% block style %}{% endblock %}
+  </style>
+</head>
+<body>
+  <header class="head">
+    <div class="head-in">
+      <a class="brand grow" href="{% url 'home' %}"><b>Focus</b> 순공타이머</a>
+      <nav class="actions">
+        {% if user.is_authenticated %}
+        <a class="btn" href="{% url 'dashboard' %}">대시보드</a>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="btn solid" type="submit">로그아웃</button></form>
+        {% else %}
+        <a class="btn" href="{% url 'login' %}">로그인</a>
+        <a class="btn solid" href="{% url 'signup' %}">회원가입</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+  <main>
+    {% for message in messages %}
+    <div class="msg {{ message.tags }}" role="status">{{ message }}</div>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="foot">얼굴 영상은 PC 안에서만 처리하고, 서버에는 시간과 상태만 저장합니다.</footer>
+</body>
+</html>

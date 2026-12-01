@@ -145,5 +145,5 @@ CACHES = {
     }
 }
 
-LOGIN_REDIRECT_URL = 'post_list'
-LOGOUT_REDIRECT_URL = 'post_list'
+LOGIN_REDIRECT_URL = 'dashboard'   # 로그인 후 대시보드 (next 가 있으면 next)
+LOGOUT_REDIRECT_URL = 'home'       # 로그아웃 후 서비스 소개

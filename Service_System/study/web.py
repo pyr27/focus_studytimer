@@ -12,6 +12,13 @@ from .stats import daily_summary, live_status, set_enabled
 RECENT_LIMIT = 10
 
 
+def landing(request):
+    """사이트 첫 화면 (/): 비로그인 → 서비스 소개, 로그인 상태 → 대시보드."""
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+    return render(request, 'study/landing.html')
+
+
 @login_required
 def dashboard(request):
     """로그인한 사용자의 오늘(또는 ?date=YYYY-MM-DD) 통계와 최근 세션."""

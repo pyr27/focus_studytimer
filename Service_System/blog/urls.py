@@ -6,7 +6,7 @@ router = routers.DefaultRouter()
 router.register('Post', views.IntruderImage)
 
 urlpatterns = [
-    path('', views.post_list, name='post_list'),
+    path('blog/', views.post_list, name='post_list'),  # 첫 화면(/)은 서비스 소개로 바뀜 → 목록은 /blog/
     path('post/<int:pk>/', views.post_detail, name='post_detail'),
     path('post/new/', views.post_new, name='post_new'),
     path('post/<int:pk>/edit/', views.post_edit, name='post_edit'),

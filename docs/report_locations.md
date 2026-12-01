@@ -49,10 +49,13 @@
 ## Service — `Service_System/`
 | 파일 | 심볼 | 줄 | 역할 |
 |---|---|---|---|
-| `Service_System/mysite/urls.py` | `api-token-auth/` | 12 | 토큰 발급 (`obtain_auth_token`) |
+| `Service_System/mysite/urls.py` | `home` | 11 | 첫 화면 `/` → `study.web.landing` |
+| `Service_System/mysite/urls.py` | `api-token-auth/` | 13 | 토큰 발급 (`obtain_auth_token`) |
+| `Service_System/blog/urls.py` | `post_list` | 9 | 게시글 목록 주소 `/blog/` (url name 유지) |
 | `Service_System/blog/views.py` | `post_list` | 20 | 게시글 목록 (공통평가 02) |
 | `Service_System/blog/views.py` | `post_delete` | 68 | 게시글 삭제 (`@login_required` 67) |
-| `Service_System/blog/views.py` | `IntruderImage` | 95 | 게시글 REST API `/api_root/Post/` |
+| `Service_System/blog/views.py` | `signup` | 77 | 회원가입 (비활성 생성 → 관리자 승인, 완료 후 `/dashboard/`) |
+| `Service_System/blog/views.py` | `IntruderImage` | 96 | 게시글 REST API `/api_root/Post/` |
 | `Service_System/study/models.py` | `StudySession` | 9 | 공부 세션 (present · distracted · focus 초, client_uuid 유일) |
 | `Service_System/study/models.py` | `MeasureState` | 33 | 사용자별 측정 시작/종료 상태 · Edge 실시간 상태 |
 | `Service_System/study/models.py` | `FocusEvent` | 64 | 상태 전이 이벤트 |
@@ -72,8 +75,9 @@
 | `Service_System/study/stats.py` | `live_status` | 47 | 실시간 측정 상태 (15초 넘게 보고 없으면 OFFLINE) |
 | `Service_System/study/stats.py` | `monthly_summary` | 100 | 월 집계 (날짜별 순공, 빈 날 0) |
 | `Service_System/study/signals.py` | `_invalidate_user_stats` | 12 | 세션 저장 · 삭제 시 캐시 무효화 (`@receiver` 10–11) |
-| `Service_System/study/web.py` | `dashboard` | 16 | 웹 대시보드 (`@login_required` 15) |
-| `Service_System/study/web.py` | `control_toggle` | 42 | 대시보드 측정 시작/종료 버튼 (`@login_required` · `@require_POST` 40–41) |
+| `Service_System/study/web.py` | `landing` | 15 | 첫 화면: 비로그인 → 서비스 소개, 로그인 → `/dashboard/` |
+| `Service_System/study/web.py` | `dashboard` | 23 | 웹 대시보드 (`@login_required` 22) |
+| `Service_System/study/web.py` | `control_toggle` | 49 | 대시보드 측정 시작/종료 버튼 (`@login_required` · `@require_POST` 47–48) |
 
 ## Client — `Client_System/app/src/main/java/com/example/mw_project/`
 | 파일 | 심볼 | 줄 | 역할 |
