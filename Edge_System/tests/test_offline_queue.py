@@ -147,7 +147,10 @@ class OfflineRetryTest(unittest.TestCase):
                 before = c.outbox.next_try
                 c.flush(now=before)
                 delays.append(c.outbox.next_try - before)
-        self.assertEqual(delays, [4, 8, 16, 32])  # 첫 실패(2초) 다음부터 두 배씩
+        # 첫 실패(2초) 다음부터 두 배씩. next_try 는 큰 시각값이라 뺄셈에 부동소수 오차가 생긴다 → 근사 비교
+        self.assertEqual(len(delays), 4)
+        for got, want in zip(delays, [4, 8, 16, 32]):
+            self.assertAlmostEqual(got, want, places=6)
 
     def test_order_events_before_session(self):
         c = self.client()

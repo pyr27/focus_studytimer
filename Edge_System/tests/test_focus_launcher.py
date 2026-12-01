@@ -9,6 +9,7 @@
 import json
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -175,29 +176,54 @@ class LoginAndRunTest(TmpDirCase):
         self.assertEqual(['--source', '1'], cmd[-2:])
 
 
+def fake_requests(status=200, body=None, exc=None):
+    """check_login 이 쓰는 만큼만 흉내 낸 requests 모듈.
+    실제 requests 설치 여부, 다른 테스트가 sys.modules 에 넣어 둔 빈 가짜 모듈과 무관하게 동작한다."""
+    class RequestException(Exception):
+        pass
+
+    class ConnectionError(RequestException):  # noqa: A001 (requests 와 같은 이름)
+        pass
+
+    class Timeout(RequestException):
+        pass
+
+    class InvalidURL(RequestException):
+        pass
+
+    mod = types.ModuleType('requests')
+    mod.exceptions = types.SimpleNamespace(RequestException=RequestException, ConnectionError=ConnectionError,
+                                           Timeout=Timeout, InvalidURL=InvalidURL)
+    mod.RequestException, mod.ConnectionError, mod.Timeout = RequestException, ConnectionError, Timeout
+    res = mock.Mock(status_code=status)
+    res.json.return_value = body if body is not None else {}
+    mod.post = mock.Mock(side_effect=exc(mod.exceptions) if exc else None, return_value=res)
+    return mod
+
+
 class CheckLoginTest(unittest.TestCase):
-    def post(self, status=200, body=None, exc=None):
-        import requests
-        res = mock.Mock(status_code=status)
-        res.json.return_value = body if body is not None else {}
-        if exc:
-            return mock.patch.object(requests, 'post', side_effect=exc)
-        return mock.patch.object(requests, 'post', return_value=res)
+    def check(self, **kw):
+        """가짜 requests 를 이 호출 동안만 sys.modules 에 넣고 check_login 실행 (끝나면 원래대로)."""
+        with mock.patch.dict(sys.modules, {'requests': fake_requests(**kw)}):
+            return fl.check_login('http://x', 'u', 'p')
 
     def test_messages(self):
-        import requests
-        with self.post(200, {'token': 'abc'}):
-            self.assertEqual((True, ''), fl.check_login('http://x', 'u', 'p'))
-        with self.post(400):
-            self.assertIn('아이디 또는 비밀번호', fl.check_login('http://x', 'u', 'p')[1])
-        with self.post(exc=requests.ConnectionError()):
-            self.assertIn('서버에 연결할 수 없습니다', fl.check_login('http://x', 'u', 'p')[1])
-        with self.post(exc=requests.Timeout()):
-            self.assertIn('응답이 너무 늦습니다', fl.check_login('http://x', 'u', 'p')[1])
-        with self.post(404):
-            self.assertIn('서버 주소', fl.check_login('http://x', 'u', 'p')[1])
-        with self.post(200, {'detail': 'html?'}):
-            self.assertIn('Focus 서버의 응답이 아닙니다', fl.check_login('http://x', 'u', 'p')[1])
+        self.assertEqual((True, ''), self.check(status=200, body={'token': 'abc'}))
+        self.assertIn('아이디 또는 비밀번호', self.check(status=400)[1])
+        self.assertIn('서버에 연결할 수 없습니다', self.check(exc=lambda e: e.ConnectionError())[1])
+        self.assertIn('응답이 너무 늦습니다', self.check(exc=lambda e: e.Timeout())[1])
+        self.assertIn('서버 주소 형식', self.check(exc=lambda e: e.InvalidURL())[1])
+        self.assertIn('서버 주소', self.check(status=404)[1])
+        self.assertIn('서버 주소', self.check(status=405)[1])
+        self.assertIn('서버 오류', self.check(status=502)[1])
+        self.assertIn('Focus 서버의 응답이 아닙니다', self.check(status=200, body={'detail': 'html?'})[1])
+
+    def test_sends_credentials_to_token_endpoint(self):
+        fake = fake_requests(status=200, body={'token': 'abc'})
+        with mock.patch.dict(sys.modules, {'requests': fake}):
+            fl.check_login('http://host', 'me', 'pw', timeout=3)
+        fake.post.assert_called_once_with('http://host/api-token-auth/', data={'username': 'me', 'password': 'pw'},
+                                          timeout=3)
 
 
 if __name__ == '__main__':
