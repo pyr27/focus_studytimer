@@ -220,7 +220,8 @@
     function render(st) {
       var text, cls;
       if (!st || !st.online) { text = 'Edge 꺼짐'; cls = 'm'; }
-      else if (!st.measuring) { text = '측정 대기'; cls = 'b'; }
+      // Edge 실행기가 대기 중이면 상태 보고(measuring=false)만 온다 → 측정을 켰으면 카메라가 켜지는 중
+      else if (!st.measuring) { text = st.enabled ? '카메라 켜는 중…' : '대기 중'; cls = 'b'; }
       else if (st.state === 'PRESENT') { text = '● 공부 중 · ' + hms(st.present_sec); cls = 'g'; }
       else if (st.state === 'DISTRACTED') { text = '● 딴짓 중 · ' + hms(st.present_sec); cls = 'o'; }
       else { text = '자리 비움'; cls = 'r'; }

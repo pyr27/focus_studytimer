@@ -44,3 +44,15 @@ class WordingTest(TestCase):
         self.assertNotIn("didn't match", body)
         self.assertIn('이미', body)                 # 아이디 중복 (Django 한국어 번역)
         self.assertIn('비밀번호', body)
+
+
+@override_settings(PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
+class LiveLabelTest(TestCase):
+    """상주 실행기: 대기 중에는 상태 보고(measuring=false)만 온다 → 'Edge 꺼짐' 이 아니라 '대기 중' / '카메라 켜는 중'."""
+
+    def test_dashboard_has_waiting_labels(self):
+        User.objects.create_user('me', password='pw-me-12345')
+        self.client.login(username='me', password='pw-me-12345')
+        html = self.client.get('/dashboard/').content.decode()
+        self.assertIn("st.enabled ? '카메라 켜는 중…' : '대기 중'", html)
+        self.assertNotIn('측정 대기', html)

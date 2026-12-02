@@ -64,8 +64,9 @@ class HomeDataTest {
 }
 
 class LiveStatusTest {
-    private fun status(state: String, online: Boolean = true, measuring: Boolean = true, present: Double = 2530.0) =
-        com.example.mw_project.data.LiveStatus(state, online, measuring, true, present, 0.0, present, null)
+    private fun status(state: String, online: Boolean = true, measuring: Boolean = true, present: Double = 2530.0,
+                       enabled: Boolean = true) =
+        com.example.mw_project.data.LiveStatus(state, online, measuring, enabled, present, 0.0, present, null)
 
     @Test
     fun parseStatusAndControl() {
@@ -85,7 +86,8 @@ class LiveStatusTest {
     fun liveLabel() {
         org.junit.Assert.assertEquals("Edge 꺼짐", Format.live(null).first)
         org.junit.Assert.assertEquals(Format.LiveKind.OFFLINE, Format.live(status("OFFLINE", online = false)).second)
-        org.junit.Assert.assertEquals("측정 대기", Format.live(status("IDLE", measuring = false)).first)
+        org.junit.Assert.assertEquals("대기 중", Format.live(status("IDLE", measuring = false, enabled = false)).first)
+        org.junit.Assert.assertEquals("카메라 켜는 중…", Format.live(status("IDLE", measuring = false, enabled = true)).first)
         org.junit.Assert.assertEquals("● 공부 중 · 00:42:10", Format.live(status("PRESENT")).first)
         org.junit.Assert.assertEquals(Format.LiveKind.DISTRACTED, Format.live(status("DISTRACTED")).second)
         org.junit.Assert.assertEquals("자리 비움", Format.live(status("IDLE")).first)

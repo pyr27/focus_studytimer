@@ -44,24 +44,33 @@ python manage.py runserver 0.0.0.0:8000
 - 테스트: `python manage.py test`
 
 ### Edge — `Edge_System/` (PC + 웹캠, YOLOv5 · 얼굴 식별 · 측정)
-**더블클릭 실행 (일반 사용자)** — `Edge_System/start_focus.bat` 더블클릭
-1. 서버 주소 · 아이디 입력 (처음 한 번, 다음부터는 엔터만 — `launcher_config.json` 에 저장, 비밀번호는 저장 안 함)
-2. 비밀번호 입력 (화면에 표시되지 않음) → 로그인 확인, 실패하면 이유를 안내하고 다시 입력
-3. 처음이면 얼굴 등록 창이 뜸 → 정면을 보고 고개를 천천히 돌리기
-4. "앱 또는 웹에서 측정 시작을 누르세요" 가 나오면 앱 · 웹에서 **측정 시작**. 끝낼 때는 그 창에서 Ctrl+C
+**더블클릭 실행 (일반 사용자, 상주 방식)** — `Edge_System/start_focus.bat` 더블클릭
+1. 처음 한 번: 서버 주소 · 아이디 · 비밀번호 입력 → 받은 로그인(토큰)을 **Windows 자격 증명 관리자**에 저장 → 다음부터는 비밀번호 없이 바로 시작
+   (keyring 을 쓸 수 없는 PC 면 매번 비밀번호를 물음. 서버가 로그인을 거부하면 저장값을 지우고 다시 물음)
+2. **대기 중**: 카메라는 꺼져 있고, 5초마다 앱 · 웹의 측정 버튼을 확인 (대시보드 · 앱에는 "대기 중")
+3. 앱 · 웹에서 **측정 시작** → 카메라가 켜지고 측정 (알아채기까지 최대 5초 + 카메라 · 모델 준비 10~30초, 콘솔에 걸린 시간 표시)
+4. **측정 종료** → 진행 중 세션을 저장하고 카메라를 끈 뒤 다시 대기. 얼굴이 등록돼 있지 않으면 처음 측정을 켤 때 등록 창이 뜸
+5. 실행기를 끝낼 때는 그 창에서 Ctrl+C
 
-가상환경(`Edge_System/venv`)은 처음 한 번 아래 명령의 둘째 줄로 만든다 (없으면 bat 이 안내하고 종료).
-검증 실험: `start_focus.bat --always-measure --log-frames` (= `REMOTE_CONTROL=0` · `LOG_FRAMES=1`)
+| 옵션 | 하는 일 |
+|---|---|
+| `start_focus.bat --install-autostart` | PC 를 켤 때 최소화된 창으로 자동 실행 (시작프로그램 폴더에 `Focus Edge.cmd`) |
+| `start_focus.bat --remove-autostart` | 자동 실행 해제 |
+| `start_focus.bat --logout` | 저장된 로그인(토큰) 삭제 |
+| `start_focus.bat --always-measure --log-frames` | 검증 실험: 대기 없이 바로 카메라 · 측정 (= `REMOTE_CONTROL=0` · `LOG_FRAMES=1`) |
+
+가상환경은 처음 한 번 `python -m venv venv` → `venv\Scripts\python.exe -m pip install -r requirements.txt`.
+bat 은 `Edge_System\venv` → `Edge_System\.venv` → 저장소 루트 `venv` 순서로 `python.exe` 를 직접 실행해 보고, 필요한 패키지를 불러올 수 없으면 다음 후보로 넘어간다.
 
 **명령으로 실행 (기존 방식)**
 ```powershell
 cd Edge_System
 python -m venv venv; venv\Scripts\activate; pip install -r requirements.txt
-$env:BLOG_HOST = "<서버 주소>"; $env:BLOG_USER = "<계정>"; $env:BLOG_PASS = "<비밀번호>"
+$env:BLOG_HOST = "<서버 주소>"; $env:BLOG_USER = "<계정>"; $env:BLOG_PASS = "<비밀번호>"   # 또는 $env:BLOG_TOKEN = "<토큰>"
 python enroll_face.py --name <계정>      # 얼굴 등록 (1회, faces/<계정>.yml)
 python detect.py --weights yolov5s.pt --source 0
 ```
-- 앱 · 웹의 **측정 시작** 버튼을 눌러야 측정이 시작된다 (`REMOTE_CONTROL` 로 끌 수 있음)
+- 이 방식은 실행하자마자 카메라가 켜지고, 앱 · 웹의 **측정 시작** 버튼을 눌러야 측정이 시작된다 (`REMOTE_CONTROL` 로 끌 수 있음)
 - 검증 실험: `LOG_FRAMES` 를 켜고 `detect.py` 와 `python gt_logger.py` 를 함께 실행 → `python evaluate.py` (→ `docs/tuning.md`)
 - 테스트: `python -m unittest tests/test_focus_tracker.py tests/test_offline_queue.py …` (전체 목록은 `.github/workflows/ci.yml` 의 edge job)
 
@@ -84,7 +93,9 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 | Service | `DJANGO_DEBUG` | 디버그 모드 (기본 꺼짐, 로컬 개발에서만 켬) | `Service_System/mysite/settings.py` |
 | Edge | `BLOG_HOST` | 서버 주소 | `Edge_System/api_client.py` |
 | Edge | `BLOG_USER` | 서버 계정 (얼굴 등록 이름과 같게) — **필수** | `Edge_System/api_client.py` |
-| Edge | `BLOG_PASS` | 서버 계정 비밀번호 — **필수** | `Edge_System/api_client.py` |
+| Edge | `BLOG_PASS` | 서버 계정 비밀번호 — 직접 실행할 때 필수 (`BLOG_TOKEN` 이 있으면 불필요) | `Edge_System/api_client.py` |
+| Edge | `BLOG_TOKEN` | 서버 토큰 (상주 실행기가 자격 증명 관리자에서 꺼내 detect.py 에만 넘김) | `Edge_System/api_client.py` |
+| Edge | `FOCUS_EXIT_WHEN_DISABLED` · `FOCUS_STOP_FILE` · `FOCUS_LAUNCH_TS` | 상주 실행기 → detect.py 내부용 (직접 설정할 일 없음) | `Edge_System/resident.py` |
 | Edge | `API_TIMEOUT` | API 요청 제한 시간 | `Edge_System/api_client.py` |
 | Edge | `RETRY_LOGIN_SEC` | 로그인 실패 후 재시도 간격 | `Edge_System/api_client.py` |
 | Edge | `UPLOAD_POSTS` | 공통평가 02 사진 게시글 업로드 (기본 꺼짐) | `Edge_System/api_client.py` |

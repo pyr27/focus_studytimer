@@ -67,10 +67,11 @@ object Format {
 
     enum class LiveKind { STUDY, DISTRACTED, AWAY, WAITING, OFFLINE }
 
-    /** 실시간 상태 표시 (목업 "● 재석 중 · 00:42:10"). Edge 꺼짐 / 측정 대기 / 공부 중 / 딴짓 / 자리 비움 */
+    /** 실시간 상태 표시 (목업 "● 재석 중 · 00:42:10"). Edge 꺼짐 / 대기 중 / 카메라 켜는 중 / 공부 중 / 딴짓 / 자리 비움
+     *  Edge 실행기가 대기 중이면 상태 보고(measuring=false)만 오고, 측정을 켠 직후에는 카메라가 켜지는 중이다. */
     fun live(s: com.example.mw_project.data.LiveStatus?): Pair<String, LiveKind> = when {
         s == null || !s.online -> "Edge 꺼짐" to LiveKind.OFFLINE
-        !s.measuring -> "측정 대기" to LiveKind.WAITING
+        !s.measuring -> (if (s.enabled) "카메라 켜는 중…" else "대기 중") to LiveKind.WAITING
         s.state == "PRESENT" -> "● 공부 중 · ${hms(s.presentSec)}" to LiveKind.STUDY
         s.state == "DISTRACTED" -> "● 딴짓 중 · ${hms(s.presentSec)}" to LiveKind.DISTRACTED
         else -> "자리 비움" to LiveKind.AWAY

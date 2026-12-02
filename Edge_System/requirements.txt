@@ -45,3 +45,6 @@ setuptools>=70.0.0 # Snyk vulnerability fix
 # mss  # screenshots
 # albumentations>=1.0.3
 # pycocotools>=2.0.6  # COCO mAP
+
+# Focus Edge 실행기 ---------------------------------------------------------------------
+keyring>=24.0  # 로그인 기억: 서버 토큰을 Windows 자격 증명 관리자에 저장 (없으면 매번 비밀번호를 물음)
