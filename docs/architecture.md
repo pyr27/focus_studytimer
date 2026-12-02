@@ -36,7 +36,8 @@ Edge  (5초마다)  ── PUT /api/status/ {state, present_sec…} ─▶ 서�
 | edge | `params.py` | 폰 판정 기본값 (PHONE_CLASSES · PHONE_SEC · PHONE_END_SEC), 변경 기록은 `docs/tuning.md` | |
 | edge | `distraction.py` | cell phone 기반 딴짓 판정 (신규) | |
 | edge | `offline_queue.py` | 세션 · 이벤트 SQLite 오프라인 큐 (`Edge_System/queue.sqlite3`), 지수 백오프 재전송 (E4, 신규) | |
-| edge | `focus_launcher.py` · `start_focus.bat` | 일반 사용자용 실행기: 더블클릭 → 서버 주소 · 아이디(저장) · 비밀번호(저장 안 함) 입력 → 로그인 확인 → 얼굴 미등록이면 `enroll_face.py` → 환경변수를 넣어 `detect.py` 실행 (신규) | |
+| edge | `focus_launcher.py` · `start_focus.bat` | 상주 실행기: 저장된 토큰으로 로그인 → 대기(5초마다 `/api/control/` 확인 + `/api/status/` 보고, 카메라 안 염) → 측정을 켜면 `detect.py` 실행, 끄면 `detect.py` 가 세션을 닫고 스스로 종료 → 다시 대기. `--always-measure` · `--log-frames` 는 예전처럼 바로 측정 | |
+| edge | `credentials.py` · `autostart.py` · `resident.py` | 로그인 기억(토큰 → Windows 자격 증명 관리자, keyring 없으면 매번 비밀번호) · PC 켤 때 자동 실행(시작프로그램, 최소화) · detect.py 쪽 종료 조건(측정 꺼짐 · 정지 파일)과 카메라 켜짐 시간 | |
 | edge | `replay_tune.py` | 프레임 로그를 FocusTracker 에 다시 넣어 파라미터 조합별 순공 오차 · 일치율 · 지연 비교 (#14, 결과는 `docs/tuning.md`, 신규) | |
 | edge | `api_client.py` | 서버 REST 클라이언트 (로그인 · 백그라운드 전송 · 큐 연결) | |
 | edge | `remote_control.py` | 측정 시작/종료 제어값 폴링 · 5초 상태 보고 (신규) | |
@@ -74,6 +75,9 @@ blog.Post(+ study_date?, sessions[] → StudySession)   # 스터디 기록 ↔ �
   회원가입은 승인 없이 바로 사용, 전화번호는 본인 외 비노출 (친구 찾기는 정확히 일치 · 표시 이름만 · 1시간 10번).
   랭킹 · 친구 응답에는 사용자 id · 전화번호가 없고 표시 이름(아이디)만
 - 성능 (S2): 일/월 집계 API LocMemCache 60s (`X-Cache: HIT|MISS`), 사용자별 세대 번호 키 → 세션 저장 · 삭제 시그널(`study/signals.py`)이 그 사용자 캐시만 무효화. 친구 랭킹도 같은 캐시 (키 = 참가자 + 각자 세대 → 친구 새 세션 · 친구 끊기 즉시 반영)
+- 상주 실행기: 대기 중에는 카메라를 열지 않는다. 측정을 끄면 detect.py 가 MeasureGate 로 세션을 닫은 다음 프레임에서 루프를 끝내고
+  기존 종료 경로(PresenceDetection.close → ApiClient.close)로 세션 · 큐를 보낸 뒤 종료 → 카메라 해제. 실행기 종료 때는 정지 파일로 같은 경로를 타고,
+  30초 안에 안 끝날 때만 강제 종료 (그래도 미전송분은 오프라인 큐 파일에 남음). 토큰은 OS 자격 증명 저장소와 detect.py 환경변수에만
 - 오프라인 (E4): Edge 는 세션 · 이벤트를 먼저 `Edge_System/queue.sqlite3` 에 저장하고 보낸 뒤 지운다.
   서버 불통 · 5xx 면 남겨 두고 2 → 4 → 8 … 최대 300초 간격으로 재전송, 프로그램을 다시 켜도 남은 것부터 전송.
   중복 방지: 큐는 같은 세션(`client_uuid`)을 한 번만 저장, 서버는 같은 `client_uuid` 세션 · 같은 (`session_uuid`, `type`, `at`) 이벤트를 기존 건(200)으로 반환.

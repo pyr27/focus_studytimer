@@ -6,13 +6,13 @@
 ## Edge — `Edge_System/`
 | 파일 | 심볼 | 줄 | 역할 |
 |---|---|---|---|
-| `Edge_System/detect.py` | `run` | 77 | YOLOv5 추론 루프 — 프레임마다 검출 결과를 측정 모듈에 넘김 |
+| `Edge_System/detect.py` | `run` | 78 | YOLOv5 추론 루프 — 프레임마다 검출 결과를 측정 모듈에 넘김 |
 | `Edge_System/changedetection.py` | `ChangeDetection` | 9 | 공통평가 02 검출 변화 감지 (침입자 사진 게시글) |
 | `Edge_System/changedetection.py` | `ChangeDetection.add` | 29 | 이전 프레임과 검출 결과 비교 → 변화 시 게시글 생성 |
-| `Edge_System/api_client.py` | `ApiClient.enqueue` | 134 | 오프라인 큐 적재 → 백그라운드 전송 (E4) |
-| `Edge_System/api_client.py` | `ApiClient.send_session` | 222 | 세션 전송 `POST /api/sessions/` (client_uuid 중복 방지) |
-| `Edge_System/api_client.py` | `ApiClient.send_event` | 226 | 상태 전이 이벤트 전송 `POST /api/events/` |
-| `Edge_System/api_client.py` | `ApiClient.send_post` | 233 | 사진 게시글 업로드 (`UPLOAD_POSTS` 일 때만) |
+| `Edge_System/api_client.py` | `ApiClient.enqueue` | 147 | 오프라인 큐 적재 → 백그라운드 전송 (E4) |
+| `Edge_System/api_client.py` | `ApiClient.send_session` | 235 | 세션 전송 `POST /api/sessions/` (client_uuid 중복 방지) |
+| `Edge_System/api_client.py` | `ApiClient.send_event` | 239 | 상태 전이 이벤트 전송 `POST /api/events/` |
+| `Edge_System/api_client.py` | `ApiClient.send_post` | 246 | 사진 게시글 업로드 (`UPLOAD_POSTS` 일 때만) |
 | `Edge_System/presence.py` | `FocusTracker` | 78 | 재석 · 딴짓 상태머신 (IDLE / PRESENT / DISTRACTED) |
 | `Edge_System/presence.py` | `FocusTracker.step` | 115 | 프레임 1개 판정 → 상태 전이 · 시간 누적 |
 | `Edge_System/presence.py` | `MeasureGate` | 191 | 측정 시작/종료(원격 제어)에 따라 측정 켜고 끄기 |
@@ -29,22 +29,32 @@
 | `Edge_System/evaluate.py` | `evaluate` | 269 | 프레임 로그 vs 정답(GT) 비교 → 오차 지표 (검증) |
 | `Edge_System/gt_logger.py` | `GtWriter` | 48 | 정답 라벨 기록기 (키 입력 → CSV) |
 | `Edge_System/frame_logger.py` | `FrameLogger` | 40 | 검증용 프레임 로그 CSV (`LOG_FRAMES`) |
-| `Edge_System/focus_launcher.py` | `main` | 184 | 실행기 전체 흐름: 로그인 → 설정 저장 → 얼굴 확인 → `detect.py` 실행, `--always-measure` · `--log-frames` |
-| `Edge_System/focus_launcher.py` | `load_config` | 35 | 저장된 서버 주소 · 아이디 불러오기 (`launcher_config.json`) |
-| `Edge_System/focus_launcher.py` | `save_config` | 46 | 서버 주소 · 아이디만 저장 (비밀번호 · 토큰은 버림) |
-| `Edge_System/focus_launcher.py` | `login_loop` | 148 | 입력 (저장값이 기본값, 비밀번호는 숨김) → 로그인 실패 시 이유 안내 후 재입력 |
-| `Edge_System/focus_launcher.py` | `check_login` | 72 | `POST /api-token-auth/` 로그인 확인 → 실패 이유 한국어 |
-| `Edge_System/focus_launcher.py` | `has_face` | 63 | `faces/<아이디>.yml` 로 얼굴 등록 여부 판단 |
-| `Edge_System/focus_launcher.py` | `ensure_face` | 169 | 얼굴이 없으면 `enroll_face.py` 실행 |
-| `Edge_System/focus_launcher.py` | `build_env` | 102 | `detect.py` 환경변수 (BLOG_* · REMOTE_CONTROL · LOG_FRAMES), 비밀번호는 여기로만 전달 |
-| `Edge_System/focus_launcher.py` | `run_child` | 120 | 자식 프로세스 실행, Ctrl+C 시 정리될 때까지 대기 |
-| `Edge_System/start_focus.bat` | `VENV` | 9 | 더블클릭 실행: venv 찾기 → 없으면 안내 후 종료, 있으면 `focus_launcher.py` 실행 · 창 유지 |
+| `Edge_System/focus_launcher.py` | `main` | 400 | 실행기 전체 흐름: 옵션(--logout · 자동 실행) → 로그인(저장된 토큰) → 상주 대기 또는 검증 실험(바로 측정) |
+| `Edge_System/focus_launcher.py` | `load_config` | 45 | 저장된 서버 주소 · 아이디 불러오기 (`launcher_config.json`) |
+| `Edge_System/focus_launcher.py` | `save_config` | 56 | 서버 주소 · 아이디만 저장 (비밀번호 · 토큰은 버림) |
+| `Edge_System/focus_launcher.py` | `login_loop` | 227 | 입력 (저장값이 기본값, 비밀번호는 숨김) → 토큰 받기, 실패 시 이유 안내 후 재입력 |
+| `Edge_System/focus_launcher.py` | `obtain_token` | 82 | `POST /api-token-auth/` → 토큰 · 실패 이유 한국어 |
+| `Edge_System/focus_launcher.py` | `has_face` | 73 | `faces/<아이디>.yml` 로 얼굴 등록 여부 판단 |
+| `Edge_System/focus_launcher.py` | `ensure_face` | 286 | 얼굴이 없으면 `enroll_face.py` 실행 |
+| `Edge_System/focus_launcher.py` | `build_env` | 159 | `detect.py` 환경변수 (BLOG_TOKEN · REMOTE_CONTROL · LOG_FRAMES · 상주용 FOCUS_*), 비밀번호는 넘기지 않음 |
+| `Edge_System/focus_launcher.py` | `run_child` | 188 | 자식 프로세스 실행, Ctrl+C 시 정지 파일 → 정리될 때까지 대기 → 30초 넘으면 강제 종료 |
+| `Edge_System/start_focus.bat` | `PY` | 16 | 더블클릭 실행: 후보 가상환경의 python.exe 를 직접 실행해 import 확인 → 다음 후보 → 없으면 안내, 있으면 `focus_launcher.py` · 창 유지 |
 | `Edge_System/replay_tune.py` | `replay` | 60 | 프레임 로그 → MeasureGate + FocusTracker 재생 (파라미터 조합별 상태 · 세션, #14) |
 | `Edge_System/replay_tune.py` | `reproduction_rate` | 79 | 기록 당시 파라미터 재생 = 로그 state 비율 (재생기 검증, 1차 로그 5개 100%) |
 | `Edge_System/replay_tune.py` | `score` | 86 | 재생 결과를 `evaluate.evaluate` 의 얼굴+폰 지표로 채점 |
 | `Edge_System/replay_tune.py` | `run_grid` | 132 | 625개 조합 전체 비교 · 순위 |
 | `Edge_System/replay_tune.py` | `sensitivity` | 141 | 파라미터 하나씩 바꾸기 (나머지 기본값) |
 | `Edge_System/replay_tune.py` | `EXPERIMENTS` | 50 | 1차 실험 로그 쌍 T1 · T2 · T3 전후 · T5 |
+| `Edge_System/focus_launcher.py` | `Resident` | 304 | 상주 루프: 대기(제어값 확인 · 상태 보고) ↔ 측정(detect.py 실행 · 종료) |
+| `Edge_System/focus_launcher.py` | `Resident.step` | 328 | 제어값 1번 확인 → 대기 · 측정 · 오프라인 · 재로그인 |
+| `Edge_System/focus_launcher.py` | `Resident.measure` | 353 | 얼굴 확인 → detect.py 실행(종료 조건 환경변수) → 끝나면 대기로 |
+| `Edge_System/focus_launcher.py` | `authenticate` | 256 | 저장된 토큰으로 로그인, 401 이면 지우고 다시 로그인 |
+| `Edge_System/focus_launcher.py` | `get_control` | 120 | `GET /api/control/` (대기 중 5초마다) |
+| `Edge_System/focus_launcher.py` | `put_status` | 145 | `PUT /api/status/` 대기 중 보고 → 대시보드 · 앱 '대기 중' |
+| `Edge_System/credentials.py` | `TokenStore` | 16 | 토큰 ↔ Windows 자격 증명 관리자 (keyring 없으면 사용 안 함) |
+| `Edge_System/autostart.py` | `install` | 31 | PC 켤 때 자동 실행 등록 (시작프로그램, 최소화) |
+| `Edge_System/resident.py` | `ResidentExit` | 16 | detect.py 종료 조건 (측정 꺼짐 · 정지 파일) · 카메라 켜짐 시간 |
+| `Edge_System/api_client.py` | `ApiClient.login` | 83 | 로그인 (토큰만 있으면 401 때 비밀번호 로그인 없이 전송 중지) |
 
 ## Service — `Service_System/`
 | 파일 | 심볼 | 줄 | 역할 |
@@ -123,10 +133,10 @@
 ## Client — `Client_System/app/src/main/java/com/example/mw_project/`
 | 파일 | 심볼 | 줄 | 역할 |
 |---|---|---|---|
-| `MainActivity.kt` | `MainShell` | 125 | 로그인 후 화면 틀 (상단 헤더 + 탭 전환) |
-| `MainActivity.kt` | `BottomTabs` | 194 | 하단 탭 (홈 · 달력 · 기록) |
-| `MainActivity.kt` | `PhotoBlogScreen` | 254 | 스터디 기록 탭 (예전 포토블로그, 공통평가 02) |
-| `MainActivity.kt` | `syncPosts` | 267 | `PhotoBlogScreen` 안의 게시글 동기화 |
+| `MainActivity.kt` | `MainShell` | 138 | 로그인 후 화면 틀 (상단 헤더 + 탭 전환) |
+| `MainActivity.kt` | `BottomTabs` | 207 | 하단 탭 (홈 · 달력 · 기록) |
+| `MainActivity.kt` | `PhotoBlogScreen` | 268 | 스터디 기록 탭 (예전 포토블로그, 공통평가 02) |
+| `MainActivity.kt` | `syncPosts` | 281 | `PhotoBlogScreen` 안의 게시글 동기화 |
 | `auth/LoginScreen.kt` | `LoginScreen` | 59 | 로그인 → 토큰 저장 |
 | `home/HomeScreen.kt` | `HomeState` | 102 | 홈 데이터 상태 (오늘 집계 · 실시간 상태) |
 | `home/HomeScreen.kt` | `MeasureCard` | 269 | 측정 시작/종료 카드 |
@@ -145,6 +155,6 @@
 | `home/HomeScreen.kt` | `BadgesCard` | 430 | 뱃지 카드 |
 | `data/Records.kt` | `parsePosts` | 12 | `/api_root/Post/` 파싱 (study_date · sessions, 예전 응답도) |
 | `data/Records.kt` | `whenLine` | 49 | 목록 첫 줄 '12월 1일 · 16:02~17:58 · 순공 …' |
-| `MainActivity.kt` | `RecordRow` | 475 | 기록 목록 한 줄 (측정 시간 → 제목 → 내용, 사진은 작은 썸네일) |
+| `MainActivity.kt` | `RecordRow` | 489 | 기록 목록 한 줄 (측정 시간 → 제목 → 내용, 사진은 작은 썸네일) |
 
 확인 방법 (예): `git grep -n "def step" -- Edge_System/presence.py`
