@@ -18,7 +18,7 @@ PHONE_GAP_SEC 이하의 짧은 미검출(YOLO 깜빡임)은 연속으로 본다.
 얼굴 식별은 YOLO person 영역에서 Haar 로 얼굴을 찾고 enroll_face.py 로 학습한 LBPH 모델로 판정한다.
 전부 PC 에서 처리하고 서버로는 결과만 보낸다: 세션(POST /api/sessions/) · 상태 전이(POST /api/events/) · 게시글.
 
-환경변수: ABSENT_SEC(30) · CONFIRM_FRAMES(3) · FACE_THRESHOLD(60) · PHONE_CLASSES(cell phone,remote)
+환경변수: ABSENT_SEC(30) · CONFIRM_FRAMES(3) · FACE_THRESHOLD(70, params.py) · PHONE_CLASSES(cell phone,remote)
           PHONE_SEC(5) · PHONE_END_SEC(3) · PHONE_GAP_SEC(1)   — 기본값 · 변경 이력: params.py, docs/tuning.md
 """
 import atexit
@@ -267,7 +267,7 @@ class SessionReporter:
 class PresenceDetection:
     username = os.environ.get('BLOG_USER', 'admin')
     ABSENT_SEC = env_float('ABSENT_SEC', 30)               # 이 시간 이상 안 보이면 세션 종료
-    THRESHOLD = env_float('FACE_THRESHOLD', 60)            # LBPH 거리: 작을수록 유사. 본인≈40, 타인≈75~ 사이에 선을 긋는다
+    THRESHOLD = env_float('FACE_THRESHOLD', params.DEFAULT_FACE_THRESHOLD)  # LBPH 거리: 작을수록 유사 (기본 70, 11/30 실험부터)
     CONFIRM_FRAMES = int(os.environ.get('CONFIRM_FRAMES', 3))  # 연속 N프레임 인식돼야 '재석' 확정
     PHONE_SEC = params.phone_sec()                         # 폰 연속 검출 이 시간 이상 → 딴짓 시작 (기본 5)
     PHONE_END_SEC = params.phone_end_sec()                 # 폰 미검출 이 시간 이상 → 딴짓 해제 (기본 3)
