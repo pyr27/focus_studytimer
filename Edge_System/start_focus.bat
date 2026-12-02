@@ -1,6 +1,6 @@
 @echo off
-rem Focus Edge 실행기 (상주): 가상환경의 python.exe 를 직접 실행 (activate 를 거치지 않음)
-rem 옵션은 그대로 전달 — 예: start_focus.bat --logout / --install-autostart / --remove-autostart
+rem Focus Edge 실행기: 로그인 후 창 없는 백그라운드 실행기를 띄우고 이 창은 닫힌다 (가상환경 python.exe 를 직접 실행)
+rem 옵션: --status / --stop / --enroll / --logout / --install-autostart / --remove-autostart / --foreground
 rem                         검증 실험: start_focus.bat --always-measure --log-frames
 chcp 65001 >nul
 setlocal EnableDelayedExpansion
@@ -42,6 +42,9 @@ if not defined PY (
 "%PY%" "%~dp0focus_launcher.py" %*
 set "CODE=%ERRORLEVEL%"
 
-echo.
-pause
+rem 오류로 끝났을 때만 창을 멈춰 안내를 읽을 수 있게 (정상이면 바로 닫힘)
+if not "%CODE%"=="0" (
+    echo.
+    pause
+)
 exit /b %CODE%

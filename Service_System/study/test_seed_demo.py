@@ -64,7 +64,7 @@ class SeedDemoTest(TestCase):
             self.assertTrue(self.client.login(username=name, password=PW))
             sessions = StudySession.objects.filter(user=user)
             days = {timezone.localdate(s.started_at) for s in sessions}
-            self.assertTrue(all(today - timedelta(days=6) <= d <= today for d in days))   # 최근 7일
+            self.assertTrue(all(today - timedelta(days=7) <= d <= today for d in days))   # 최근 7일 (새벽엔 어제까지)
             self.assertIn(len(days), (5, 6))                                               # 쉬는 날 1~2일
             totals = [sessions.filter(started_at__date=d).aggregate(t=Sum('focus_sec'))['t'] for d in days]
             self.assertTrue(all(3600 * 0.99 <= t <= 4 * 3600 * 1.01 for t in totals), totals)   # 하루 1~4시간

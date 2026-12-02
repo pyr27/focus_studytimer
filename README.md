@@ -44,21 +44,27 @@ python manage.py runserver 0.0.0.0:8000
 - 테스트: `python manage.py test`
 
 ### Edge — `Edge_System/` (PC + 웹캠, YOLOv5 · 얼굴 식별 · 측정)
-**더블클릭 실행 (일반 사용자, 상주 방식)** — `Edge_System/start_focus.bat` 더블클릭
+**더블클릭 실행 (일반 사용자, 창 없이 상주)** — `Edge_System/start_focus.bat` 더블클릭
 1. 처음 한 번: 서버 주소 · 아이디 · 비밀번호 입력 → 받은 로그인(토큰)을 **Windows 자격 증명 관리자**에 저장 → 다음부터는 비밀번호 없이 바로 시작
    (keyring 을 쓸 수 없는 PC 면 매번 비밀번호를 물음. 서버가 로그인을 거부하면 저장값을 지우고 다시 물음)
-2. **대기 중**: 카메라는 꺼져 있고, 5초마다 앱 · 웹의 측정 버튼을 확인 (대시보드 · 앱에는 "대기 중")
-3. 앱 · 웹에서 **측정 시작** → 카메라가 켜지고 측정 (알아채기까지 최대 5초 + 카메라 · 모델 준비 10~30초, 콘솔에 걸린 시간 표시)
-4. **측정 종료** → 진행 중 세션을 저장하고 카메라를 끈 뒤 다시 대기. 얼굴이 등록돼 있지 않으면 처음 측정을 켤 때 등록 창이 뜸
-5. 실행기를 끝낼 때는 그 창에서 Ctrl+C
+2. 로그인이 끝나면 **창 없는 백그라운드 실행기**가 뜨고 cmd 창은 바로 닫힌다. 진행 상황은 `Edge_System/logs/launcher.log`
+3. **대기 중**: 카메라는 꺼져 있고 torch · YOLO 모델은 미리 불러 둔 상태. 2초마다 앱 · 웹의 측정 버튼을 확인 (대시보드 · 앱에 "대기 중")
+4. 앱 · 웹에서 **측정 시작** → 카메라만 열어 바로 측정 (이 PC 실측 2~4초, 로그에 감지 · 모델 · 카메라 열기 · 첫 프레임 시간)
+5. **측정 종료** → 세션 저장 · 카메라 해제 · 대기 복귀 (조작 필요 없음, 몇 번이든 반복)
+6. 본인 얼굴을 30초 넘게 못 알아보면 대시보드 · 앱에 "얼굴을 다시 등록해 보세요" 안내 → `start_focus.bat --enroll`
 
 | 옵션 | 하는 일 |
 |---|---|
-| `start_focus.bat --install-autostart` | PC 를 켤 때 최소화된 창으로 자동 실행 (시작프로그램 폴더에 `Focus Edge.cmd`) |
+| `start_focus.bat --status` | 실행 중인지 · 대기/측정 상태 · 마지막 시작 시간 · 자동 실행 여부 |
+| `start_focus.bat --stop` | 백그라운드 실행기 끄기 (진행 중 세션 저장 · 카메라 해제 후 종료) |
+| `start_focus.bat --enroll` | 얼굴 다시 등록 — 기존 샘플에 지금 조명의 샘플을 더해 여러 조명을 함께 학습 (측정 중에는 안 됨) |
+| `start_focus.bat --install-autostart` | PC 를 켤 때 **창 없이** 자동 실행 (시작프로그램 폴더에 `Focus Edge.vbs`) |
 | `start_focus.bat --remove-autostart` | 자동 실행 해제 |
-| `start_focus.bat --logout` | 저장된 로그인(토큰) 삭제 |
-| `start_focus.bat --always-measure --log-frames` | 검증 실험: 대기 없이 바로 카메라 · 측정 (= `REMOTE_CONTROL=0` · `LOG_FRAMES=1`) |
+| `start_focus.bat --logout` | 저장된 로그인(토큰) 삭제 (실행 중이면 끔) |
+| `start_focus.bat --foreground` | 문제 확인용: 이 창에서 실행 (Ctrl+C 로 종료, 로그가 화면에) |
+| `start_focus.bat --always-measure --log-frames` | 검증 실험: 대기 없이 바로 카메라 · 측정 (= `REMOTE_CONTROL=0` · `LOG_FRAMES=1`, detect.py) |
 
+bat 의 마지막 `pause` 는 오류로 끝났을 때만 (정상이면 창이 바로 닫힘).
 가상환경은 처음 한 번 `python -m venv venv` → `venv\Scripts\python.exe -m pip install -r requirements.txt`.
 bat 은 `Edge_System\venv` → `Edge_System\.venv` → 저장소 루트 `venv` 순서로 `python.exe` 를 직접 실행해 보고, 필요한 패키지를 불러올 수 없으면 다음 후보로 넘어간다.
 
@@ -95,7 +101,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 | Edge | `BLOG_USER` | 서버 계정 (얼굴 등록 이름과 같게) — **필수** | `Edge_System/api_client.py` |
 | Edge | `BLOG_PASS` | 서버 계정 비밀번호 — 직접 실행할 때 필수 (`BLOG_TOKEN` 이 있으면 불필요) | `Edge_System/api_client.py` |
 | Edge | `BLOG_TOKEN` | 서버 토큰 (상주 실행기가 자격 증명 관리자에서 꺼내 detect.py 에만 넘김) | `Edge_System/api_client.py` |
-| Edge | `FOCUS_EXIT_WHEN_DISABLED` · `FOCUS_STOP_FILE` · `FOCUS_LAUNCH_TS` | 상주 실행기 → detect.py 내부용 (직접 설정할 일 없음) | `Edge_System/resident.py` |
+| Edge | `FOCUS_CONFIG` · `FOCUS_STATE_DIR` | 실행기 설정 파일 · 로그/상태 폴더 위치 (개발 · 확인용, 보통은 설정하지 않음) | `Edge_System/focus_launcher.py` · `background.py` |
 | Edge | `API_TIMEOUT` | API 요청 제한 시간 | `Edge_System/api_client.py` |
 | Edge | `RETRY_LOGIN_SEC` | 로그인 실패 후 재시도 간격 | `Edge_System/api_client.py` |
 | Edge | `UPLOAD_POSTS` | 공통평가 02 사진 게시글 업로드 (기본 꺼짐) | `Edge_System/api_client.py` |
@@ -103,7 +109,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 | Edge | `RETRY_BASE_SEC` · `RETRY_MAX_SEC` | 오프라인 큐 재전송 백오프 시작 · 최대 간격 | `Edge_System/offline_queue.py` |
 | Edge | `REMOTE_CONTROL` | 앱 · 웹의 측정 시작/종료 버튼 따르기 (끄면 항상 측정) | `Edge_System/remote_control.py` |
 | Edge | `CONTROL_POLL_SEC` | 측정 제어값 조회 간격 | `Edge_System/remote_control.py` |
-| Edge | `ABSENT_SEC` · `CONFIRM_FRAMES` · `FACE_THRESHOLD` | 세션 종료 기준 · 재석 확정 프레임 수 · 얼굴 식별 임계값 | `Edge_System/presence.py` |
+| Edge | `ABSENT_SEC` · `CONFIRM_FRAMES` · `FACE_THRESHOLD` | 세션 종료 기준 · 재석 확정 프레임 수 · 얼굴 식별 임계값(기본 70, `params.py`) | `Edge_System/presence.py` |
 | Edge | `PHONE_CLASSES` · `PHONE_SEC` · `PHONE_END_SEC` · `PHONE_GAP_SEC` | 딴짓(휴대폰) 판정 클래스 · 시작 · 해제 · 깜빡임 허용 시간 | `Edge_System/params.py` |
 | Edge | `SHOW_PREVIEW` · `PREVIEW_WIDTH` | 미리보기 창 표시 · 시작 너비 | `Edge_System/preview.py` |
 | Edge | `LOG_FRAMES` · `LOG_DIR` | 검증용 프레임 로그 CSV 켜기 · 저장 폴더 | `Edge_System/frame_logger.py` |

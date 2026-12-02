@@ -9,6 +9,8 @@ DEFAULT_PHONE_CLASSES = ('cell phone', 'remote')
 DEFAULT_PHONE_SEC = 5.0       # 폰이 이 시간 이상 연속 검출되면 딴짓 시작
 DEFAULT_PHONE_END_SEC = 3.0   # 폰이 이 시간 동안 안 보이면 딴짓 해제
 DEFAULT_PHONE_GAP_SEC = 1.0   # 이 시간 이하 미검출은 '연속'으로 본다 (YOLO 깜빡임)
+# 얼굴 식별 LBPH 거리 임계값 (작을수록 엄격). 11/30 1차 실험(T3 개선 후 · T5)부터 70 으로 검증 → 기본값도 70 (docs/tuning.md)
+DEFAULT_FACE_THRESHOLD = 70.0
 
 
 def env_float(name, default):

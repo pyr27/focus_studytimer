@@ -60,6 +60,7 @@ def live_status(user, now=None):
         'present_sec': round(m.present_sec, 1) if online else 0.0,
         'distracted_sec': round(m.distracted_sec, 1) if online else 0.0,
         'focus_sec': round(m.focus_sec, 1) if online else 0.0,
+        'hint': m.hint if online else '',   # Edge 안내 (예: 얼굴 재등록), 새 필드 — 기존 필드는 그대로
     }
 
 

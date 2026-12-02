@@ -225,5 +225,6 @@ def status_view(request):
         if ser.validated_data['state'] == MeasureState.IDLE or not ser.validated_data.get('measuring', True):
             # 세션 밖이면 누적값은 의미 없음
             ser.validated_data.update(session_started_at=None, present_sec=0, distracted_sec=0, focus_sec=0)
+        ser.validated_data.setdefault('hint', '')  # 안내를 보내지 않는 Edge(예전 버전 · detect.py)면 지운다
         ser.save(reported_at=timezone.now())
     return Response(live_status(request.user))

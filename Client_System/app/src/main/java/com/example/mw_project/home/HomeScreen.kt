@@ -304,6 +304,10 @@ private fun MeasureCard(
             Spacer(Modifier.height(8.dp))
             Text(it, color = FocusRed, fontSize = 12.sp)
         }
+        live?.hint?.takeIf { it.isNotBlank() }?.let {   // Edge 안내 (예: 얼굴을 못 알아봄 → 다시 등록)
+            Spacer(Modifier.height(8.dp))
+            Text("⚠ $it", color = FocusRed, fontSize = 12.sp)
+        }
     }
 }
 

@@ -6,7 +6,7 @@
 ## Edge — `Edge_System/`
 | 파일 | 심볼 | 줄 | 역할 |
 |---|---|---|---|
-| `Edge_System/detect.py` | `run` | 78 | YOLOv5 추론 루프 — 프레임마다 검출 결과를 측정 모듈에 넘김 |
+| `Edge_System/detect.py` | `run` | 77 | YOLOv5 추론 루프 — 프레임마다 검출 결과를 측정 모듈에 넘김 |
 | `Edge_System/changedetection.py` | `ChangeDetection` | 9 | 공통평가 02 검출 변화 감지 (침입자 사진 게시글) |
 | `Edge_System/changedetection.py` | `ChangeDetection.add` | 29 | 이전 프레임과 검출 결과 비교 → 변화 시 게시글 생성 |
 | `Edge_System/api_client.py` | `ApiClient.enqueue` | 147 | 오프라인 큐 적재 → 백그라운드 전송 (E4) |
@@ -21,23 +21,23 @@
 | `Edge_System/presence.py` | `PresenceDetection.is_owner` | 329 | YOLO person 영역 → Haar 얼굴 → LBPH 로 등록 사용자 판정 |
 | `Edge_System/presence.py` | `PresenceDetection.update` | 356 | 프레임마다 호출: 본인 · 폰 판정 → 상태머신 → 오버레이 |
 | `Edge_System/presence.py` | `PresenceDetection.owner_only` | 432 | 등록 사용자만 있는 프레임이면 True → 침입자 판정에서 제외 |
-| `Edge_System/params.py` | `is_phone` | 40 | 휴대폰 판정 클래스 (`cell phone` · `remote`, V6) |
+| `Edge_System/params.py` | `is_phone` | 42 | 휴대폰 판정 클래스 (`cell phone` · `remote`, V6) |
 | `Edge_System/remote_control.py` | `RemoteControl` | 21 | 서버 측정 제어값 조회기 |
-| `Edge_System/remote_control.py` | `RemoteControl.poll_once` | 48 | 상태 보고 `PUT /api/status/` + 제어값 확인 `GET /api/control/` 1회 |
+| `Edge_System/remote_control.py` | `RemoteControl.poll_once` | 53 | 상태 보고 `PUT /api/status/` + 제어값 확인 `GET /api/control/` 1회 |
 | `Edge_System/offline_queue.py` | `backoff_delay` | 48 | 지수 백오프 대기 시간 (E4) |
 | `Edge_System/offline_queue.py` | `OfflineQueue` | 55 | SQLite 오프라인 큐 (재시작 후에도 유지) |
 | `Edge_System/evaluate.py` | `evaluate` | 269 | 프레임 로그 vs 정답(GT) 비교 → 오차 지표 (검증) |
 | `Edge_System/gt_logger.py` | `GtWriter` | 48 | 정답 라벨 기록기 (키 입력 → CSV) |
 | `Edge_System/frame_logger.py` | `FrameLogger` | 40 | 검증용 프레임 로그 CSV (`LOG_FRAMES`) |
-| `Edge_System/focus_launcher.py` | `main` | 400 | 실행기 전체 흐름: 옵션(--logout · 자동 실행) → 로그인(저장된 토큰) → 상주 대기 또는 검증 실험(바로 측정) |
-| `Edge_System/focus_launcher.py` | `load_config` | 45 | 저장된 서버 주소 · 아이디 불러오기 (`launcher_config.json`) |
-| `Edge_System/focus_launcher.py` | `save_config` | 56 | 서버 주소 · 아이디만 저장 (비밀번호 · 토큰은 버림) |
-| `Edge_System/focus_launcher.py` | `login_loop` | 227 | 입력 (저장값이 기본값, 비밀번호는 숨김) → 토큰 받기, 실패 시 이유 안내 후 재입력 |
-| `Edge_System/focus_launcher.py` | `obtain_token` | 82 | `POST /api-token-auth/` → 토큰 · 실패 이유 한국어 |
-| `Edge_System/focus_launcher.py` | `has_face` | 73 | `faces/<아이디>.yml` 로 얼굴 등록 여부 판단 |
-| `Edge_System/focus_launcher.py` | `ensure_face` | 286 | 얼굴이 없으면 `enroll_face.py` 실행 |
-| `Edge_System/focus_launcher.py` | `build_env` | 159 | `detect.py` 환경변수 (BLOG_TOKEN · REMOTE_CONTROL · LOG_FRAMES · 상주용 FOCUS_*), 비밀번호는 넘기지 않음 |
-| `Edge_System/focus_launcher.py` | `run_child` | 188 | 자식 프로세스 실행, Ctrl+C 시 정지 파일 → 정리될 때까지 대기 → 30초 넘으면 강제 종료 |
+| `Edge_System/focus_launcher.py` | `main` | 490 | 실행기 전체 흐름: 옵션(--status · --stop · --enroll · 자동 실행) → 로그인 → 백그라운드 시작 / 검증 실험(detect.py) |
+| `Edge_System/focus_launcher.py` | `load_config` | 47 | 저장된 서버 주소 · 아이디 불러오기 (`launcher_config.json`) |
+| `Edge_System/focus_launcher.py` | `save_config` | 58 | 서버 주소 · 아이디만 저장 (비밀번호 · 토큰은 버림) |
+| `Edge_System/focus_launcher.py` | `login_loop` | 222 | 입력 (저장값이 기본값, 비밀번호는 숨김) → 토큰 받기, 실패 시 이유 안내 후 재입력 |
+| `Edge_System/focus_launcher.py` | `obtain_token` | 84 | `POST /api-token-auth/` → 토큰 · 실패 이유 한국어 |
+| `Edge_System/focus_launcher.py` | `has_face` | 75 | `faces/<아이디>.yml` 로 얼굴 등록 여부 판단 |
+| `Edge_System/focus_launcher.py` | `ensure_face` | 297 | 얼굴이 없으면 `enroll_face.py` 실행 |
+| `Edge_System/focus_launcher.py` | `build_env` | 175 | 검증 실험 detect.py 환경변수 (BLOG_TOKEN · REMOTE_CONTROL · LOG_FRAMES), 비밀번호는 넘기지 않음 |
+| `Edge_System/focus_launcher.py` | `run_child` | 195 | 자식 프로세스 실행 (detect.py · enroll_face.py), Ctrl+C 시 정리될 때까지 대기 |
 | `Edge_System/start_focus.bat` | `PY` | 16 | 더블클릭 실행: 후보 가상환경의 python.exe 를 직접 실행해 import 확인 → 다음 후보 → 없으면 안내, 있으면 `focus_launcher.py` · 창 유지 |
 | `Edge_System/replay_tune.py` | `replay` | 60 | 프레임 로그 → MeasureGate + FocusTracker 재생 (파라미터 조합별 상태 · 세션, #14) |
 | `Edge_System/replay_tune.py` | `reproduction_rate` | 79 | 기록 당시 파라미터 재생 = 로그 state 비율 (재생기 검증, 1차 로그 5개 100%) |
@@ -45,16 +45,29 @@
 | `Edge_System/replay_tune.py` | `run_grid` | 132 | 625개 조합 전체 비교 · 순위 |
 | `Edge_System/replay_tune.py` | `sensitivity` | 141 | 파라미터 하나씩 바꾸기 (나머지 기본값) |
 | `Edge_System/replay_tune.py` | `EXPERIMENTS` | 50 | 1차 실험 로그 쌍 T1 · T2 · T3 전후 · T5 |
-| `Edge_System/focus_launcher.py` | `Resident` | 304 | 상주 루프: 대기(제어값 확인 · 상태 보고) ↔ 측정(detect.py 실행 · 종료) |
-| `Edge_System/focus_launcher.py` | `Resident.step` | 328 | 제어값 1번 확인 → 대기 · 측정 · 오프라인 · 재로그인 |
-| `Edge_System/focus_launcher.py` | `Resident.measure` | 353 | 얼굴 확인 → detect.py 실행(종료 조건 환경변수) → 끝나면 대기로 |
+| `Edge_System/focus_launcher.py` | `Resident` | 315 | 상주 루프: 대기(2초마다 제어값 확인 · 상태 보고) ↔ 측정(엔진, 모델은 미리) |
+| `Edge_System/focus_launcher.py` | `Resident.step` | 353 | 제어값 1번 확인 → 대기 · 측정 · 오프라인 · 재로그인 |
+| `Edge_System/focus_launcher.py` | `Resident.measure` | 382 | 얼굴 확인 → 엔진으로 같은 프로세스에서 측정(카메라만 열고 닫음) → 대기로 |
 | `Edge_System/focus_launcher.py` | `authenticate` | 256 | 저장된 토큰으로 로그인, 401 이면 지우고 다시 로그인 |
-| `Edge_System/focus_launcher.py` | `get_control` | 120 | `GET /api/control/` (대기 중 5초마다) |
-| `Edge_System/focus_launcher.py` | `put_status` | 145 | `PUT /api/status/` 대기 중 보고 → 대시보드 · 앱 '대기 중' |
+| `Edge_System/focus_launcher.py` | `get_control` | 122 | `GET /api/control/` (대기 중 5초마다) |
+| `Edge_System/focus_launcher.py` | `put_status` | 161 | `PUT /api/status/` 대기 중 보고 → 대시보드 · 앱 '대기 중' |
 | `Edge_System/credentials.py` | `TokenStore` | 16 | 토큰 ↔ Windows 자격 증명 관리자 (keyring 없으면 사용 안 함) |
-| `Edge_System/autostart.py` | `install` | 31 | PC 켤 때 자동 실행 등록 (시작프로그램, 최소화) |
-| `Edge_System/resident.py` | `ResidentExit` | 16 | detect.py 종료 조건 (측정 꺼짐 · 정지 파일) · 카메라 켜짐 시간 |
+| `Edge_System/autostart.py` | `install` | 32 | PC 켤 때 창 없이 자동 실행 등록 (시작프로그램 Focus Edge.vbs) |
 | `Edge_System/api_client.py` | `ApiClient.login` | 83 | 로그인 (토큰만 있으면 401 때 비밀번호 로그인 없이 전송 중지) |
+| `Edge_System/edge_engine.py` | `MeasureEngine` | 102 | 측정 엔진: 모델은 미리, 측정 때 카메라만 |
+| `Edge_System/edge_engine.py` | `MeasureEngine.load` | 118 | torch · YOLO 미리 불러오기 + 워밍업 (대기 중 1번) |
+| `Edge_System/edge_engine.py` | `MeasureEngine.measure` | 148 | 카메라 열기 → detect.py 와 같은 프레임 처리 → 측정 꺼지면 세션 저장 · 카메라 해제 |
+| `Edge_System/edge_engine.py` | `open_camera` | 90 | Windows CAP_DSHOW 로 웹캠 열기 (실패하면 기본 방식) |
+| `Edge_System/edge_engine.py` | `UnknownFaceMonitor` | 25 | 본인을 30초 넘게 못 알아보면 재등록 안내(hint) |
+| `Edge_System/edge_engine.py` | `StepTimer` | 69 | 단계별 시간: 감지 · 모델 · 카메라 열기 · 첫 프레임 |
+| `Edge_System/background.py` | `redirect_output` | 50 | 백그라운드 출력 → logs/launcher.log (시각 붙임) |
+| `Edge_System/background.py` | `stop` | 163 | --stop: 정지 파일 → 정상 종료 대기 → 강제 종료 |
+| `Edge_System/background.py` | `spawn_background` | 133 | 창 없는 실행기 시작 (pythonw, 토큰은 환경변수로만) |
+| `Edge_System/focus_launcher.py` | `background_main` | 598 | 백그라운드 본체: 입력 없이 로그인 · 상주 루프 · 상태 파일 |
+| `Edge_System/focus_launcher.py` | `start_background` | 580 | 더블클릭: 로그인 후 백그라운드를 띄우고 창 닫기 |
+| `Edge_System/focus_launcher.py` | `enroll_main` | 620 | --enroll: 측정 중이 아니면 얼굴 재등록 (기존 샘플에 추가) |
+| `Edge_System/enroll_face.py` | `save_model` | 46 | 얼굴 모델 저장 — --append 면 LBPH update 로 샘플 추가 (.bak 보관) |
+| `Edge_System/params.py` | `DEFAULT_FACE_THRESHOLD` | 13 | 얼굴 식별 임계값 기본 70 (11/30 실험부터 검증한 값) |
 
 ## Service — `Service_System/`
 | 파일 | 심볼 | 줄 | 역할 |
@@ -72,9 +85,9 @@
 | `Service_System/blog/views.py` | `IntruderImage` | 181 | 게시글 REST API `/api_root/Post/` (Edge · 앱 스터디 기록 탭) |
 | `Service_System/study/models.py` | `StudySession` | 9 | 공부 세션 (present · distracted · focus 초, client_uuid 유일) |
 | `Service_System/study/models.py` | `MeasureState` | 33 | 사용자별 측정 시작/종료 상태 · Edge 실시간 상태 |
-| `Service_System/study/models.py` | `FocusEvent` | 64 | 상태 전이 이벤트 |
-| `Service_System/study/models.py` | `note_image_path` | 93 | 공부 기록 사진 경로 (무작위 파일 이름) |
-| `Service_System/study/models.py` | `StudyNote` | 99 | 공부 기록 (사용자 · 날짜당 1개, ML Kit 태그) |
+| `Service_System/study/models.py` | `FocusEvent` | 66 | 상태 전이 이벤트 |
+| `Service_System/study/models.py` | `note_image_path` | 95 | 공부 기록 사진 경로 (무작위 파일 이름) |
+| `Service_System/study/models.py` | `StudyNote` | 101 | 공부 기록 (사용자 · 날짜당 1개, ML Kit 태그) |
 | `Service_System/study/views.py` | `parse_date` | 25 | `?date=` 파라미터 해석 |
 | `Service_System/study/views.py` | `OwnedViewSet` | 36 | 본인 데이터만 조회 · 생성하는 공통 뷰셋 |
 | `Service_System/study/views.py` | `StudySessionViewSet` | 50 | `/api/sessions/` (`create` 53: client_uuid 중복 시 기존 건 반환) |
@@ -87,8 +100,8 @@
 | `Service_System/study/stats.py` | `invalidate_stats` | 32 | 사용자 집계 캐시 무효화 |
 | `Service_System/study/stats.py` | `cached_stats` | 36 | 집계 60초 캐시 (HIT / MISS) |
 | `Service_System/study/stats.py` | `live_status` | 47 | 실시간 측정 상태 (15초 넘게 보고 없으면 OFFLINE) |
-| `Service_System/study/stats.py` | `daily_focus_map` | 92 | 여러 사용자 · 날짜의 순공을 쿼리 1번으로 (스터디 기록 카드, `daily_summary` 와 같은 기준) |
-| `Service_System/study/stats.py` | `monthly_summary` | 113 | 월 집계 (날짜별 순공, 빈 날 0) |
+| `Service_System/study/stats.py` | `daily_focus_map` | 93 | 여러 사용자 · 날짜의 순공을 쿼리 1번으로 (스터디 기록 카드, `daily_summary` 와 같은 기준) |
+| `Service_System/study/stats.py` | `monthly_summary` | 114 | 월 집계 (날짜별 순공, 빈 날 0) |
 | `Service_System/study/signals.py` | `_invalidate_user_stats` | 17 | 세션 저장 · 삭제 시 캐시 무효화 (`@receiver` 15–16) |
 | `Service_System/study/web.py` | `landing` | 20 | 첫 화면: 비로그인 → 서비스 소개, 로그인 → `/dashboard/` |
 | `Service_System/study/web.py` | `dashboard` | 28 | 웹 대시보드 (`@login_required` 27) |
@@ -97,11 +110,11 @@
 | `Service_System/blog/views.py` | `own_post_or_404` | 72 | 스터디 기록 본인 글만 — 다른 사람 글은 관리자라도 404 |
 | `Service_System/blog/views.py` | `safe_next` | 152 | 가입 뒤 돌아갈 주소 (초대 링크), 외부 주소 무시 |
 | `Service_System/blog/views.py` | `IntruderImage.get_queryset` | 195 | `/api_root/Post/` 본인 글만 (Token 필수) |
-| `Service_System/study/models.py` | `Friendship` | 119 | 친구 요청 → 수락 (두 사람 사이 1행) |
-| `Service_System/study/models.py` | `FriendInvite` | 147 | 초대 링크 (추측 불가 token · 3일 · 1회) |
-| `Service_System/study/models.py` | `PhoneSearch` | 161 | 전화번호 찾기 횟수 제한 기록 (번호 저장 안 함) |
-| `Service_System/study/models.py` | `DailyGoal` | 168 | 일일 목표 (그날부터 적용 · 이력) |
-| `Service_System/study/models.py` | `Badge` | 184 | 서버 판정 뱃지 |
+| `Service_System/study/models.py` | `Friendship` | 121 | 친구 요청 → 수락 (두 사람 사이 1행) |
+| `Service_System/study/models.py` | `FriendInvite` | 149 | 초대 링크 (추측 불가 token · 3일 · 1회) |
+| `Service_System/study/models.py` | `PhoneSearch` | 163 | 전화번호 찾기 횟수 제한 기록 (번호 저장 안 함) |
+| `Service_System/study/models.py` | `DailyGoal` | 170 | 일일 목표 (그날부터 적용 · 이력) |
+| `Service_System/study/models.py` | `Badge` | 186 | 서버 판정 뱃지 |
 | `Service_System/study/friends.py` | `search_by_phone` | 125 | 정확히 일치 · 표시 이름만 · 서명된 target · 1시간 10번 (429) |
 | `Service_System/study/friends.py` | `request_user` | 162 | 친구 요청 (서로 요청이면 바로 친구) |
 | `Service_System/study/friends.py` | `accept` | 186 | 받은 사람만 수락 |
@@ -121,7 +134,7 @@
 | `Service_System/study/web.py` | `friend_invite` | 124 | 초대 링크 화면 (수락하면 친구) (데코레이터 123) |
 | `Service_System/study/web.py` | `ranking_page` | 150 | 웹 친구 랭킹 (오늘 / 이번 주) (데코레이터 149) |
 | `Service_System/study/web.py` | `goal_update` | 165 | 대시보드 일일 목표 설정 (데코레이터 163–164) |
-| `Service_System/study/management/commands/seed_demo.py` | `Command` | 44 | `manage.py seed_demo` 데모 친구 2명 · 7일 세션 · 기록, `--friend-of` |
+| `Service_System/study/management/commands/seed_demo.py` | `Command` | 45 | `manage.py seed_demo` 데모 친구 2명 · 7일 세션 · 기록, `--friend-of` |
 | `Service_System/blog/records.py` | `group_sessions` | 26 | 측정 세션 → 10분 이하 간격 묶음 (작성 화면 · 상세 · 목록) |
 | `Service_System/blog/records.py` | `summary` | 55 | 연결된 구간 요약 (시작 ~ 끝 · 순공 합계 · 묶음) |
 | `Service_System/blog/forms.py` | `PostForm` | 34 | 스터디 기록 폼: 날짜 · 측정 구간(본인 · 같은 날짜만) · 제목 · 내용 · 사진 |
@@ -140,7 +153,7 @@
 | `auth/LoginScreen.kt` | `LoginScreen` | 59 | 로그인 → 토큰 저장 |
 | `home/HomeScreen.kt` | `HomeState` | 102 | 홈 데이터 상태 (오늘 집계 · 실시간 상태) |
 | `home/HomeScreen.kt` | `MeasureCard` | 269 | 측정 시작/종료 카드 |
-| `home/HomeScreen.kt` | `FocusTimeCard` | 312 | 오늘 순공시간 · 집중도 카드 |
+| `home/HomeScreen.kt` | `FocusTimeCard` | 316 | 오늘 순공시간 · 집중도 카드 |
 | `calendar/CalendarScreen.kt` | `CalendarScreen` | 150 | 달력 히트맵 · 날짜별 세션 (C3) |
 | `calendar/CalendarLogic.kt` | `CalendarLogic.heatLevel` | 52 | 순공시간 → 색 단계 0~4 |
 | `note/NoteViews.kt` | `NoteCard` | 103 | 달력 날짜 카드의 오늘의 메모 (C5) |
@@ -150,9 +163,9 @@
 | `data/Friends.kt` | `searchPhone` | 60 | `POST /api/friends/search/` |
 | `friends/FriendsScreen.kt` | `FriendsScreen` | 99 | 친구 탭 (찾기 · 요청 · 받은 요청 · 친구 목록 · 초대 링크 · 내 번호) |
 | `friends/RankingScreen.kt` | `RankingScreen` | 76 | 랭킹 탭 (오늘 / 이번 주, 나 + 친구) |
-| `home/HomeScreen.kt` | `GoalRing` | 381 | 목표 대비 달성률 링 (100% 넘으면 실제 값) |
-| `home/HomeScreen.kt` | `GoalDialog` | 402 | 일일 목표 선택 (10분 단위) |
-| `home/HomeScreen.kt` | `BadgesCard` | 430 | 뱃지 카드 |
+| `home/HomeScreen.kt` | `GoalRing` | 385 | 목표 대비 달성률 링 (100% 넘으면 실제 값) |
+| `home/HomeScreen.kt` | `GoalDialog` | 406 | 일일 목표 선택 (10분 단위) |
+| `home/HomeScreen.kt` | `BadgesCard` | 434 | 뱃지 카드 |
 | `data/Records.kt` | `parsePosts` | 12 | `/api_root/Post/` 파싱 (study_date · sessions, 예전 응답도) |
 | `data/Records.kt` | `whenLine` | 49 | 목록 첫 줄 '12월 1일 · 16:02~17:58 · 순공 …' |
 | `MainActivity.kt` | `RecordRow` | 489 | 기록 목록 한 줄 (측정 시간 → 제목 → 내용, 사진은 작은 썸네일) |
