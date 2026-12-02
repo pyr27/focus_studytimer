@@ -51,6 +51,8 @@ class MeasureState(models.Model):
     distracted_sec = models.FloatField(default=0, validators=[MinValueValidator(0)])
     focus_sec = models.FloatField(default=0, validators=[MinValueValidator(0)])
     reported_at = models.DateTimeField(null=True, blank=True)
+    # Edge 안내 문구 (예: 본인 얼굴을 30초 넘게 못 알아봄 → 재등록 안내). 대시보드 · 앱에 표시, 없으면 ''
+    hint = models.CharField(max_length=200, blank=True, default='')
 
     def __str__(self):
         return f'{self.user} enabled={self.enabled} state={self.state}'

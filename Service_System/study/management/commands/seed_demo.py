@@ -28,6 +28,7 @@ from study.models import Friendship, StudySession
 
 NS = uuid.UUID('6f1c2a90-5d1b-4c8e-9a51-6b8f0e3d2c11')
 DAYS = 7
+EARLY_MORNING_HOURS = 5
 DEMO_USERS = ['demo_friend1', 'demo_friend2']
 RECORD_TOPICS = ['자료구조 복습', '알고리즘 문제 풀이', '모바일 프로젝트 정리', '영어 단어', '운영체제 강의 정리']
 
@@ -106,7 +107,10 @@ class Command(BaseCommand):
         now = timezone.localtime()
         made = 0
         studied = []
-        for day, target in demo_plan(user.username, today):
+        # 새벽(05시 전)에는 오늘 세션을 넣을 시간이 없어 앞날로 밀려 하루가 겹친다 → 7일을 어제까지로
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        last_day = today if now - midnight >= timedelta(hours=EARLY_MORNING_HOURS) else today - timedelta(days=1)
+        for day, target in demo_plan(user.username, last_day):
             if not target:
                 continue
             parts = rng.choice([1, 2, 3, 4])

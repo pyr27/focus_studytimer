@@ -83,6 +83,19 @@ class LiveStatusTest {
     }
 
     @Test
+    fun liveHint() {
+        val on = com.example.mw_project.data.parseLiveStatus("""{"state": "PRESENT", "online": true, "measuring": true,
+            "enabled": true, "present_sec": 10, "distracted_sec": 0, "focus_sec": 10, "reported_at": null,
+            "hint": "얼굴을 다시 등록해 보세요"}""")
+        org.junit.Assert.assertEquals("얼굴을 다시 등록해 보세요", on.hint)
+        val old = com.example.mw_project.data.parseLiveStatus("""{"state": "IDLE", "online": true, "measuring": false,
+            "enabled": false, "reported_at": null}""")
+        org.junit.Assert.assertEquals("", old.hint)            // 예전 서버 응답 (hint 없음)
+        val off = com.example.mw_project.data.parseLiveStatus("""{"state": "OFFLINE", "online": false, "hint": "x"}""")
+        org.junit.Assert.assertEquals("", off.hint)
+    }
+
+    @Test
     fun liveLabel() {
         org.junit.Assert.assertEquals("Edge 꺼짐", Format.live(null).first)
         org.junit.Assert.assertEquals(Format.LiveKind.OFFLINE, Format.live(status("OFFLINE", online = false)).second)

@@ -79,6 +79,7 @@ data class LiveStatus(
     val distractedSec: Double,
     val focusSec: Double,
     val reportedAt: String?,
+    val hint: String = "",      // Edge 안내 (예: 얼굴 재등록), 예전 서버 응답에는 없음
 ) {
     val inSession: Boolean get() = online && measuring && (state == "PRESENT" || state == "DISTRACTED")
 }
@@ -96,6 +97,7 @@ fun parseLiveStatus(json: String): LiveStatus {
         distractedSec = o.optDouble("distracted_sec", 0.0),
         focusSec = o.optDouble("focus_sec", 0.0),
         reportedAt = if (o.isNull("reported_at")) null else o.optString("reported_at"),
+        hint = if (o.optBoolean("online", false)) o.optString("hint", "") else "",
     )
 }
 

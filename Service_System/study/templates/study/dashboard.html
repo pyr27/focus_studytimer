@@ -227,6 +227,12 @@
       else { text = '자리 비움'; cls = 'r'; }
       pill.textContent = text;
       pill.className = 'pill ' + cls;
+      // Edge 안내 (예: 본인 얼굴을 30초 넘게 못 알아봄 → 얼굴 재등록) — 없으면 원래 안내 문구
+      var note = document.getElementById('live-note');
+      if (note.dataset.base === undefined) note.dataset.base = note.textContent;
+      var hint = st && st.online && st.hint;
+      note.textContent = hint ? '⚠ ' + hint : note.dataset.base;
+      note.style.color = hint ? '#C0392B' : '';
     }
     var prevInSession = null;
     function refresh() {

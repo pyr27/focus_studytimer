@@ -22,8 +22,8 @@ class StatusReportSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = MeasureState
-        fields = ('state', 'measuring', 'session_started_at', 'present_sec', 'distracted_sec', 'focus_sec')
-        extra_kwargs = {'state': {'required': True}}
+        fields = ('state', 'measuring', 'session_started_at', 'present_sec', 'distracted_sec', 'focus_sec', 'hint')
+        extra_kwargs = {'state': {'required': True}, 'hint': {'required': False}}
 
     def validate(self, attrs):
         if attrs.get('distracted_sec', 0) > attrs.get('present_sec', 0):
