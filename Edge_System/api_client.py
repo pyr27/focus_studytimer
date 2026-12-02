@@ -8,7 +8,11 @@
   같은 세션(client_uuid)은 한 번만 쌓이고, 서버도 멱등이라 다시 보내도 중복 생성되지 않는다.
   서버가 내용을 거부(4xx, 401 · 408 · 429 제외)하면 다시 보내도 소용없으므로 경고 후 큐에서 뺀다.
 
-환경변수: BLOG_HOST(http://127.0.0.1:8000) · BLOG_USER(admin) · BLOG_PASS(password) · API_TIMEOUT(5) · RETRY_LOGIN_SEC(30)
+- 인증: BLOG_TOKEN(서버 토큰, 상주 실행기가 자격 증명 관리자에서 꺼내 환경변수로만 넘김)이 있으면 그 토큰을 그대로 쓰고,
+  없으면 예전처럼 BLOG_USER · BLOG_PASS 로 /api-token-auth/ 로그인. 토큰만 있는데 401 이면 다시 로그인할 수 없으므로
+  경고 후 전송을 멈춘다 (세션 · 이벤트는 오프라인 큐에 남음 → 실행기로 다시 로그인하면 전송).
+
+환경변수: BLOG_HOST(http://127.0.0.1:8000) · BLOG_TOKEN · BLOG_USER(admin) · BLOG_PASS(password) · API_TIMEOUT(5) · RETRY_LOGIN_SEC(30)
           UPLOAD_POSTS(0) — 1 일 때만 캡처 사진을 게시글로 올림 (기본은 사진 미전송, 사진은 큐에 넣지 않음)
           QUEUE_DB(Edge_System/queue.sqlite3) · RETRY_BASE_SEC(2) · RETRY_MAX_SEC(300) — 오프라인 큐
 """
@@ -46,14 +50,16 @@ class ApiClient:
     TICK_SEC = 1.0  # 전송 스레드가 큐 재전송 시각을 확인하는 주기
 
     def __init__(self, host=None, username=None, password=None, timeout=None, retry_login_sec=None,
-                 background=True, login=True, queue_path=None):
+                 background=True, login=True, queue_path=None, token=None):
         """queue_path: 오프라인 큐 SQLite 경로 (None → QUEUE_DB 또는 Edge_System/queue.sqlite3, 테스트는 ':memory:')."""
         self.host = (host or os.environ.get('BLOG_HOST', 'http://127.0.0.1:8000')).rstrip('/')
         self.username = username or os.environ.get('BLOG_USER', 'admin')
         self.password = password or os.environ.get('BLOG_PASS', 'password')
         self.timeout = float(timeout or os.environ.get('API_TIMEOUT', 5))
         self.retry_login_sec = float(retry_login_sec or os.environ.get('RETRY_LOGIN_SEC', 30))
-        self.token = None
+        self.token = token or os.environ.get('BLOG_TOKEN') or None
+        # 토큰만 받은 경우 (상주 실행기): 비밀번호가 없으므로 401 이면 다시 로그인하지 않는다
+        self.token_only = bool(self.token) and not (password or os.environ.get('BLOG_PASS'))
         self._rejected = False          # 계정 거부 → 재시도 안 함
         self._failed_at = None          # 마지막 연결 실패 시각 (monotonic)
         self._queue = None
@@ -65,7 +71,9 @@ class ApiClient:
             self._thread = threading.Thread(target=self._worker, name='api-client', daemon=True)
             self._thread.start()
             atexit.register(self.close)
-        if login:
+        if self.token:
+            print(f'[API] 저장된 로그인(토큰)으로 인증: {self.username} @ {self.host}')
+        elif login:
             self.login()
         if self._dirty:
             print(f'[API] 오프라인 큐에 미전송 {len(self.outbox)}건 → 재전송 시도')
@@ -73,6 +81,11 @@ class ApiClient:
 
     # ------------------------------------------------------------------ 로그인
     def login(self):
+        if self.token_only:  # 비밀번호가 없어 다시 로그인할 수 없음
+            self._rejected = True
+            warn('저장된 로그인이 만료됨 (서버가 토큰 거부) → 전송 중지, 세션은 오프라인 큐에 보관. '
+                 'start_focus.bat 을 다시 실행해 로그인하세요')
+            return None
         try:
             res = requests.post(self.host + '/api-token-auth/',
                                 data={'username': self.username, 'password': self.password}, timeout=self.timeout)
