@@ -71,7 +71,6 @@ from preview import PreviewWindow  # added (미리보기 창 크기 조절 · SH
 from changedetection import ChangeDetection  # added
 from presence import PresenceDetection  # added (편의 기능 ①)
 from frame_logger import FrameLogger  # added (V1: LOG_FRAMES=1 이면 프레임 로그 CSV)
-from resident import ResidentExit  # added (상주 실행기: 측정 꺼짐 · 종료 요청 시 세션 닫고 종료)
 
 
 @smart_inference_mode()
@@ -223,7 +222,6 @@ def run(
     # Run inference
     model.warmup(imgsz=(1 if pt or model.triton else bs, 3, *imgsz))  # warmup
     seen, windows, dt = 0, [], (Profile(device=device), Profile(device=device), Profile(device=device))
-    resident, stop_loop = ResidentExit(), False  # added (상주 실행기가 띄웠을 때만 동작, 그 외에는 아무 일도 안 함)
     for path, im, im0s, vid_cap, s in dataset:
         with dt[0]:
             im = torch.from_numpy(im).to(model.device)
@@ -308,8 +306,6 @@ def run(
             # Stream results
             im0 = annotator.result()
             pd.update(im0, det, names, save_dir)  # added (편의 기능 ①: 등록 사용자 재석/자리 비움)
-            resident.first_frame()  # added (카메라가 켜지기까지 걸린 시간 안내)
-            stop_loop = stop_loop or resident.should_exit(pd.control)  # added (측정 꺼짐이면 위 update 가 세션을 이미 닫음)
             fl.log(pd.last)  # added (V1: ts, owner_seen, phone_seen, person_count, state)
             if pd.owner_only():  # added (편의 기능 ①: 등록 사용자는 침입자가 아님 → 미등록 인원만 침입 게시)
                 detected[person_cls] = 0
@@ -339,9 +335,6 @@ def run(
 
         # Print time (inference-only)
         LOGGER.info(f"{s}{'' if len(det) else '(no detections), '}{dt[1].dt * 1e3:.1f}ms")
-        if stop_loop:  # added (상주 실행기: 루프를 끝내면 아래 기존 종료 경로 → 세션 · 큐 전송, 카메라 해제)
-            print(resident.message())
-            break
 
     fl.close()  # added (V1)
 

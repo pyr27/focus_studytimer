@@ -318,12 +318,12 @@ class CheckLoginTest(unittest.TestCase):
 
     def test_get_control_and_put_status(self):
         with mock.patch.dict(sys.modules, {'requests': fake_requests(status=200, body={'enabled': True})}) as _:
-            self.assertEqual((True, fl.OK), fl.get_control('http://h', TOKEN))
+            self.assertEqual((True, fl.OK, None), fl.get_control('http://h', TOKEN))
         with mock.patch.dict(sys.modules, {'requests': fake_requests(status=401)}):
-            self.assertEqual((None, fl.UNAUTHORIZED), fl.get_control('http://h', TOKEN))
+            self.assertEqual((None, fl.UNAUTHORIZED, None), fl.get_control('http://h', TOKEN))
             self.assertEqual(fl.UNAUTHORIZED, fl.put_status('http://h', TOKEN, fl.idle_status()))
         with mock.patch.dict(sys.modules, {'requests': fake_requests(exc=lambda e: e.ConnectionError())}):
-            self.assertEqual((None, fl.OFFLINE), fl.get_control('http://h', TOKEN))
+            self.assertEqual((None, fl.OFFLINE, None), fl.get_control('http://h', TOKEN))
             self.assertEqual(fl.OFFLINE, fl.put_status('http://h', TOKEN, fl.idle_status()))
         fake = fake_requests(status=200, body={})
         with mock.patch.dict(sys.modules, {'requests': fake}):

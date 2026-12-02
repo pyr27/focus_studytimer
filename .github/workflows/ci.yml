@@ -44,8 +44,8 @@ jobs:
         working-directory: Edge_System
         run: |
           pip install ruff
-          ruff check api_client.py focus_launcher.py credentials.py autostart.py resident.py offline_queue.py replay_tune.py params.py remote_control.py preview.py presence.py changedetection.py enroll_face.py frame_logger.py gt_logger.py evaluate.py --select E9,F63,F7,F82
-          python -m py_compile api_client.py focus_launcher.py credentials.py autostart.py resident.py offline_queue.py replay_tune.py params.py remote_control.py preview.py presence.py changedetection.py enroll_face.py frame_logger.py gt_logger.py evaluate.py detect.py
+          ruff check api_client.py focus_launcher.py credentials.py autostart.py background.py edge_engine.py offline_queue.py replay_tune.py params.py remote_control.py preview.py presence.py changedetection.py enroll_face.py frame_logger.py gt_logger.py evaluate.py --select E9,F63,F7,F82
+          python -m py_compile api_client.py focus_launcher.py credentials.py autostart.py background.py edge_engine.py offline_queue.py replay_tune.py params.py remote_control.py preview.py presence.py changedetection.py enroll_face.py frame_logger.py gt_logger.py evaluate.py detect.py
           python -m unittest tests/test_focus_tracker.py tests/test_frame_logger.py tests/test_gt_logger.py tests/test_evaluate.py tests/test_api_client.py tests/test_upload_posts.py tests/test_remote_control.py tests/test_preview.py tests/test_params.py tests/test_offline_queue.py tests/test_focus_launcher.py tests/test_replay_tune.py tests/test_resident.py -v
 
   android:

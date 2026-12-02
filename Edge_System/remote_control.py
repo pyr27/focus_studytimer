@@ -19,8 +19,9 @@ def remote_control_active():
 
 
 class RemoteControl:
-    def __init__(self, client, snapshot=None, interval=None, active=None, start=True):
-        """snapshot: () -> dict, PUT /api/status/ 본문 (PresenceDetection.status_snapshot)."""
+    def __init__(self, client, snapshot=None, interval=None, active=None, start=True, initial=None, quiet=False):
+        """snapshot: () -> dict, PUT /api/status/ 본문 (PresenceDetection.status_snapshot).
+        initial: 이미 확인한 제어값 (상주 실행기가 enabled=true 를 보고 시작할 때) → 첫 폴링을 기다리지 않고 바로 그 값으로."""
         self.client = client
         self.snapshot = snapshot
         self.interval = float(interval or os.environ.get('CONTROL_POLL_SEC', 5))
@@ -30,7 +31,11 @@ class RemoteControl:
         self.connected = None       # 마지막 폴링 성공 여부 (None = 아직 시도 안 함)
         self._stop = threading.Event()
         self._thread = None
-        if not self.active:
+        if initial is not None:
+            self._enabled, self.received = bool(initial), True
+        if quiet:
+            pass
+        elif not self.active:
             print('[Control] REMOTE_CONTROL=0 → 앱 제어값 무시, 항상 측정')
         else:
             print(f'[Control] 앱 · 웹의 측정 시작/종료를 {self.interval:g}초마다 확인 '
