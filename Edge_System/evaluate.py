@@ -2,6 +2,7 @@
 
 입력
   logs/edge_*.csv  (frame_logger.py) : ts, owner_seen, phone_seen, person_count, state(IDLE/PRESENT/DISTRACTED)
+                                       [, owner_basis(face/track/none) — #15 이후 로그. 없으면 얼굴 판정만]
   logs/gt_*.csv    (gt_logger.py)    : ts, label(study/phone/away)
   상태 대응: PRESENT=study · DISTRACTED=phone · IDLE=away
 
@@ -15,7 +16,8 @@
           PHONE_END_SEC(3초) 미검출 뒤에 해제되므로 끝을 마지막 검출로 당긴다.
           phone_seen 은 Edge 가 PHONE_CLASSES(기본 cell phone · remote)로 집계한 값이다 (V6 이전 로그는 cell phone 만).
   기본 파라미터는 params.py 를 Edge 와 함께 쓴다.
-  - 세션 종료: IDLE 은 ABSENT_SEC 미인식 뒤에 표시되므로 마지막 얼굴 인식 이후를 away 로 바꾼다.
+  - 세션 종료: IDLE 은 ABSENT_SEC 미인식 뒤에 표시되므로 마지막 '본인 있음' 이후를 away 로 바꾼다.
+    본인 있음 = 얼굴 인식, #15 위치 유지(owner_basis=track) 로그면 위치로 유지한 프레임도 포함 (Edge 세션 종료 시각과 같은 기준).
 감지 지연은 보정 전 실시간 state 로 잰다 (화면 표시가 실제 전환을 얼마나 늦게 따라오는가).
 
 비교군
@@ -46,7 +48,8 @@ LABELS = ('study', 'phone', 'away')
 KO = {'study': '공부', 'phone': '딴짓', 'away': '비움'}
 STATE_TO_LABEL = {'PRESENT': 'study', 'DISTRACTED': 'phone', 'IDLE': 'away'}
 
-Frame = namedtuple('Frame', 'ts owner phone persons state')
+# owner = '본인 있음' (얼굴 인식, 또는 #15 위치 유지). basis = owner_basis 열 (예전 로그는 '')
+Frame = namedtuple('Frame', 'ts owner phone persons state basis', defaults=('',))
 
 
 # ---------------------------------------------------------------------- 읽기
@@ -55,8 +58,9 @@ def read_edge(path):
     with open(path, newline='', encoding='utf-8') as f:
         for row in csv.DictReader(f):
             try:
-                frames.append(Frame(float(row['ts']), row['owner_seen'] == '1', row['phone_seen'] == '1',
-                                    int(row['person_count']), row['state']))
+                basis = row.get('owner_basis') or ''
+                frames.append(Frame(float(row['ts']), row['owner_seen'] == '1' or basis == 'track',
+                                    row['phone_seen'] == '1', int(row['person_count']), row['state'], basis))
             except (KeyError, TypeError, ValueError):
                 continue  # 끊긴 마지막 줄 등
     frames.sort(key=lambda fr: fr.ts)

@@ -173,7 +173,9 @@ class PresenceIntegrationTest(unittest.TestCase):
         pd.upload_posts = False
         pd.tracker = presence.FocusTracker(absent_sec=30, confirm_frames=1)
         pd.gate = presence.MeasureGate(pd.tracker)
-        pd.is_owner = mock.Mock(return_value=True)
+        pd.is_owner = mock.Mock(return_value=(True, True))   # (얼굴로 확인, 본인 있음)
+        pd.track = presence.OwnerTrack()
+        pd.basis = presence.FACE
         pd.draw = mock.Mock()
         pd.others = 0
         pd.font = None

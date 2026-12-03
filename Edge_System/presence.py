@@ -16,10 +16,12 @@
 PHONE_GAP_SEC 이하의 짧은 미검출(YOLO 깜빡임)은 연속으로 본다.
 
 얼굴 식별은 YOLO person 영역에서 Haar 로 얼굴을 찾고 enroll_face.py 로 학습한 LBPH 모델로 판정한다.
+#15 본인 위치 유지(OwnerTrack, OWNER_TRACK=1 기본): 세션 중에는 얼굴을 못 찾는 프레임(고개 숙임)이어도 직전 본인 위치와
+겹치는 person 박스가 있으면 본인이 있는 것으로 본다. FocusTracker 규칙 · ABSENT_SEC · PHONE_SEC 는 그대로, 입력만 보완.
 전부 PC 에서 처리하고 서버로는 결과만 보낸다: 세션(POST /api/sessions/) · 상태 전이(POST /api/events/) · 게시글.
 
 환경변수: ABSENT_SEC(30) · CONFIRM_FRAMES(3) · FACE_THRESHOLD(70, params.py) · PHONE_CLASSES(cell phone,remote)
-          PHONE_SEC(5) · PHONE_END_SEC(3) · PHONE_GAP_SEC(1)   — 기본값 · 변경 이력: params.py, docs/tuning.md
+          PHONE_SEC(5) · PHONE_END_SEC(3) · PHONE_GAP_SEC(1) · OWNER_TRACK(1) · OWNER_TRACK_IOU(0.3) · OWNER_TRACK_GAP_SEC(1)   — 기본값 · 변경 이력: params.py, docs/tuning.md
 """
 import atexit
 import os
@@ -54,7 +56,7 @@ GREEN, ORANGE, GRAY = (0, 200, 0), (0, 140, 255), (160, 160, 160)
 
 # 한글 폰트가 없을 때 오버레이 영문 치환 (긴 표현 먼저)
 EN = [('측정 대기 중', 'PAUSED'), ('앱에서 측정 시작을 누르면 시작해요', 'press START in the app'), ('딴짓 중', 'DISTRACTED'), ('딴짓', 'distracted'), ('재석', 'PRESENT'), ('대기', 'IDLE'),
-      ('순공', 'focus'), ('집중도', 'ratio'), ('미인식', 'unseen'), ('확인 중', 'confirming'),
+      ('순공', 'focus'), ('집중도', 'ratio'), ('미인식', 'unseen'), ('위치로 유지', 'kept by position'), ('확인 중', 'confirming'),
       ('폰 감지', 'phone'), ('미등록 인원', 'unknown'), ('지난 세션', 'last')]
 
 
@@ -212,6 +214,70 @@ class MeasureGate:
             self.tracker.reset_detection(now)
         return self.tracker.step(now, owner_raw, phone_raw)
 
+FACE, TRACK, NONE = 'face', 'track', 'none'   # '본인 있음' 판정 근거 (프레임 로그 owner_basis 열)
+
+
+def iou(a, b):
+    """두 박스 (x1, y1, x2, y2) 의 IoU."""
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+class OwnerTrack:
+    """#15 본인 위치 유지 — FocusTracker 에 넣는 '본인 있음(owner_raw)' 입력만 보완한다. cv2 비의존 → 단위 테스트 가능.
+
+    - 얼굴로 본인 확인 → 있음 (근거 face), 그 person 박스를 본인 위치로 기억
+    - 세션 중(active)이고 얼굴은 못 찾았지만 기억한 위치와 IoU ≥ iou_thres 인 person 박스가 있으면 → 있음 (근거 track),
+      위치를 그 박스로 갱신 (천천히 움직여도 따라감)
+    - 겹치는 박스가 gap_sec 넘게 없으면 위치를 잊는다 → 다시 얼굴로 확인될 때까지 없음 (사람이 떠나면 ABSENT_SEC 뒤 자리 비움 그대로)
+    - 그 자리에서 얼굴이 보였는데 본인이 아니라고 other_frames(CONFIRM_FRAMES) 프레임 연속 판정 → 위치를 잊음 (본인 아님으로 전환)
+    - 세션 밖(IDLE)에서는 위치 유지 없음: 세션 시작은 지금처럼 얼굴로만
+    """
+
+    def __init__(self, enabled=True, iou_thres=params.DEFAULT_OWNER_TRACK_IOU,
+                 gap_sec=params.DEFAULT_OWNER_TRACK_GAP_SEC, other_frames=3):
+        self.enabled = enabled
+        self.iou_thres, self.gap_sec, self.other_frames = iou_thres, gap_sec, other_frames
+        self.reset()
+
+    def reset(self):
+        self.box = None          # 기억한 본인 위치
+        self.box_at = None       # 그 위치가 마지막으로 확인된 시각
+        self.other_streak = 0    # 그 자리에서 '다른 사람' 얼굴 연속 프레임
+
+    def update(self, now, active, persons):
+        """persons: [(box, owner_face, other_face)] — person 박스마다 얼굴 판정 (본인 얼굴 있음 / 다른 사람 얼굴만 있음).
+        반환: (본인 있음, 근거, 위치 유지에 쓴 박스 index 또는 None)."""
+        for i, (box, owner_face, _) in enumerate(persons):
+            if owner_face:
+                self.box, self.box_at, self.other_streak = box, now, 0
+                return True, FACE, i
+        if not (self.enabled and active) or self.box is None:
+            self.reset()
+            return False, NONE, None
+        best, best_iou = None, 0.0
+        for i, (box, _, _) in enumerate(persons):
+            v = iou(self.box, box)
+            if v > best_iou:
+                best, best_iou = i, v
+        if best is None or best_iou < self.iou_thres:
+            if now - self.box_at > self.gap_sec:
+                self.reset()
+            return False, NONE, None
+        box, _, other_face = persons[best]
+        if other_face:
+            self.other_streak += 1
+            if self.other_streak >= self.other_frames:
+                self.reset()
+                return False, NONE, None
+            return True, TRACK, best           # 한두 프레임 오인식은 그대로 유지
+        self.box, self.box_at, self.other_streak = box, now, 0
+        return True, TRACK, best
+
+
 def focus_ratio(t):
     return t['focus_sec'] / t['present_sec'] if t['present_sec'] > 0 else 0.0
 
@@ -273,6 +339,7 @@ class PresenceDetection:
     PHONE_END_SEC = params.phone_end_sec()                 # 폰 미검출 이 시간 이상 → 딴짓 해제 (기본 3)
     PHONE_GAP_SEC = params.phone_gap_sec()                 # 이 시간 이하 미검출은 '연속'으로 본다 (YOLO 깜빡임)
     PHONE_CLASSES = params.phone_classes()                 # 폰으로 집계할 YOLO 클래스 (기본 cell phone, remote)
+    OWNER_TRACK = params.owner_track()                     # #15 본인 위치 유지 (기본 켜짐, 0 이면 얼굴로만)
 
     def __init__(self, client, control=None):
         """client: api_client.ApiClient (서버가 없어도 생성은 성공한다).
@@ -280,7 +347,11 @@ class PresenceDetection:
         self.enabled = False
         self.control = control
         self.others = 0               # 이번 프레임에서 등록 사용자가 아닌 사람 수 (침입자 판정에 사용)
-        self.last = {'ts': time.time(), 'owner_seen': False, 'phone_seen': False, 'person_count': 0, 'state': IDLE}
+        self.basis = NONE             # 이번 프레임 '본인 있음' 근거 (face / track / none)
+        self.track = OwnerTrack(self.OWNER_TRACK, params.owner_track_iou(), params.owner_track_gap_sec(),
+                                other_frames=self.CONFIRM_FRAMES)
+        self.last = {'ts': time.time(), 'owner_seen': False, 'phone_seen': False, 'person_count': 0, 'state': IDLE,
+                     'owner_basis': NONE}
         self._status = idle_status(measuring=False)  # PUT /api/status/ 본문 (프레임마다 통째로 교체 → 스레드 안전)
         model = FACES_DIR / f'{self.username}.yml'
         if not hasattr(cv2, 'face'):
@@ -304,7 +375,8 @@ class PresenceDetection:
         print(f'[Presence] enabled for {self.username} ({model}) '
               f'(ABSENT_SEC={self.ABSENT_SEC:g}, CONFIRM_FRAMES={self.CONFIRM_FRAMES}, FACE_THRESHOLD={self.THRESHOLD:g}, '
               f'PHONE_CLASSES={",".join(self.PHONE_CLASSES)}, PHONE_SEC={self.PHONE_SEC:g}, '
-              f'PHONE_END_SEC={self.PHONE_END_SEC:g}, PHONE_GAP_SEC={self.PHONE_GAP_SEC:g})')
+              f'PHONE_END_SEC={self.PHONE_END_SEC:g}, PHONE_GAP_SEC={self.PHONE_GAP_SEC:g}, '
+              f'OWNER_TRACK={int(self.OWNER_TRACK)})')
 
     def close(self):
         """종료 시 진행 중인 세션을 마지막 인식 시각으로 닫아 전송 (Ctrl+C 로 끝내도 세션이 남도록)."""
@@ -326,10 +398,10 @@ class PresenceDetection:
         return None
 
     # ------------------------------------------------------------------
-    def is_owner(self, frame, det, names):
-        """person 박스마다 얼굴을 찾아 등록 사용자인지 판정. 등록 사용자가 아닌 사람 수는 self.others 에 기록."""
+    def face_persons(self, frame, det, names):
+        """person 박스마다 얼굴을 찾아 판정 → [(box, 본인 얼굴 있음, 다른 사람 얼굴만 있음)]."""
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        found, others = False, 0
+        persons = []
         for *xyxy, conf, cls in det:
             if names[int(cls)] != 'person':
                 continue
@@ -337,7 +409,7 @@ class PresenceDetection:
             roi = gray[max(0, y1):y2, max(0, x1):x2]
             if roi.size == 0:
                 continue
-            owner_here = False
+            owner_here = other_here = False
             for (fx, fy, fw, fh) in self.detector.detectMultiScale(roi, 1.2, 5, minSize=(60, 60)):
                 face = cv2.resize(roi[fy:fy + fh, fx:fx + fw], (200, 200))
                 label, dist = self.recognizer.predict(face)
@@ -347,11 +419,26 @@ class PresenceDetection:
                 cv2.putText(frame, f'{self.username if owner else "unknown"} {dist:.0f}', (x1 + fx, y1 + fy - 6),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
                 owner_here = owner_here or owner
-            found = found or owner_here
-            if not owner_here:
-                others += 1  # 얼굴이 안 보이거나 등록 사용자가 아닌 person
-        self.others = others
-        return found
+                other_here = other_here or not owner
+            persons.append(((x1, y1, x2, y2), owner_here, other_here and not owner_here))
+        return persons
+
+    def is_owner(self, frame, det, names, now=None):
+        """이번 프레임 '본인 있음' 판정: 얼굴 식별 + (세션 중) 본인 위치 유지 (#15).
+        반환: (얼굴로 본인 확인 — 프레임 로그 owner_seen 원재료, 본인 있음 — FocusTracker 입력).
+        근거는 self.basis, 등록 사용자가 아닌 사람 수는 self.others 에 기록."""
+        persons = self.face_persons(frame, det, names)
+        active = self.tracker.state != IDLE
+        present, self.basis, kept = self.track.update(time.time() if now is None else now, active, persons)
+        face_owner = self.basis == FACE
+        # 본인 얼굴이 있는 박스 · 본인 위치로 유지한 박스를 뺀 나머지 person = 미등록 인원
+        self.others = sum(1 for i, (_, owner_face, _) in enumerate(persons) if not owner_face and i != kept)
+        if self.basis == TRACK:
+            x1, y1, x2, y2 = persons[kept][0]
+            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 200, 200), 2)
+            cv2.putText(frame, f'{self.username} (position)', (x1 + 6, y2 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                        (0, 200, 200), 2)
+        return face_owner, present
 
     def update(self, frame, det, names, save_dir):
         """매 프레임 호출: 상태 갱신 + 오버레이. 세션 시작/종료 시 서버에 게시. 프레임 정보는 self.last 에 남긴다."""
@@ -359,7 +446,7 @@ class PresenceDetection:
         classes = [names[int(cls)] for *_, cls in det]
         phone_raw = params.is_phone(classes, self.PHONE_CLASSES)  # V6: 'remote' 도 폰으로 집계
         self.last = {'ts': now, 'owner_seen': False, 'phone_seen': phone_raw,
-                     'person_count': classes.count('person'), 'state': IDLE}
+                     'person_count': classes.count('person'), 'state': IDLE, 'owner_basis': NONE}
         if not self.enabled:
             return
         if not self.measuring():
@@ -371,10 +458,12 @@ class PresenceDetection:
             self.draw(frame, [(f'측정 대기 중 {fmt(now - self.tracker.since)}', GRAY),
                               ('앱에서 측정 시작을 누르면 시작해요', GRAY)])
             return
-        owner_raw = self.is_owner(frame, det, names)
+        face_owner, owner_raw = self.is_owner(frame, det, names, now)   # owner_raw: 얼굴 또는 위치 유지
         for kind, info in self.gate.step(now, True, owner_raw, phone_raw):
             self.on_event(kind, info, frame, save_dir)
-        self.last.update(owner_seen=owner_raw, state=self.tracker.state)
+        if self.tracker.state == IDLE:
+            self.track.reset()                                      # 세션이 끝나면 위치를 잊는다
+        self.last.update(owner_seen=face_owner, state=self.tracker.state, owner_basis=self.basis)
         self._status = tracker_status(self.tracker, now)
         self.draw(frame, self.overlay(now))
 
@@ -419,6 +508,8 @@ class PresenceDetection:
             away_for = now - tr.last_seen
             if away_for > 2:
                 text += f'  (미인식 {int(away_for)}s)'
+            elif self.basis == TRACK:
+                text += '  (위치로 유지)'
             run = tr.phone_run(now)
             if tr.state == PRESENT and run > 0:
                 text += f'  (폰 감지 {int(run)}/{tr.phone_sec:g}s)'
