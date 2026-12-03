@@ -11,6 +11,10 @@ DEFAULT_PHONE_END_SEC = 3.0   # 폰이 이 시간 동안 안 보이면 딴짓 �
 DEFAULT_PHONE_GAP_SEC = 1.0   # 이 시간 이하 미검출은 '연속'으로 본다 (YOLO 깜빡임)
 # 얼굴 식별 LBPH 거리 임계값 (작을수록 엄격). 11/30 1차 실험(T3 개선 후 · T5)부터 70 으로 검증 → 기본값도 70 (docs/tuning.md)
 DEFAULT_FACE_THRESHOLD = 70.0
+# #15 본인 위치 유지: 본인으로 확인된 뒤 얼굴이 안 보여도(고개 숙임) 직전 본인 위치와 겹치는 person 박스가 있으면 재석
+DEFAULT_OWNER_TRACK = True        # OWNER_TRACK=0 이면 예전 방식 (얼굴로만 판정)
+DEFAULT_OWNER_TRACK_IOU = 0.3     # 직전 본인 박스와 IoU 가 이 값 이상이면 '같은 자리'
+DEFAULT_OWNER_TRACK_GAP_SEC = 1.0  # 겹치는 박스가 이 시간 넘게 안 보이면 위치 유지 끝 (YOLO 깜빡임만 허용)
 
 
 def env_float(name, default):
@@ -37,6 +41,22 @@ def phone_end_sec():
 
 def phone_gap_sec():
     return env_float('PHONE_GAP_SEC', DEFAULT_PHONE_GAP_SEC)
+
+
+def owner_track():
+    """OWNER_TRACK=0/false/off 이면 끔 (전후 비교용)."""
+    raw = os.environ.get('OWNER_TRACK', '').strip().lower()
+    if not raw:
+        return DEFAULT_OWNER_TRACK
+    return raw not in ('0', 'false', 'off', 'no')
+
+
+def owner_track_iou():
+    return env_float('OWNER_TRACK_IOU', DEFAULT_OWNER_TRACK_IOU)
+
+
+def owner_track_gap_sec():
+    return env_float('OWNER_TRACK_GAP_SEC', DEFAULT_OWNER_TRACK_GAP_SEC)
 
 
 def is_phone(class_names, classes=None):

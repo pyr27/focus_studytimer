@@ -306,7 +306,7 @@ def run(
             # Stream results
             im0 = annotator.result()
             pd.update(im0, det, names, save_dir)  # added (편의 기능 ①: 등록 사용자 재석/자리 비움)
-            fl.log(pd.last)  # added (V1: ts, owner_seen, phone_seen, person_count, state)
+            fl.log(pd.last)  # added (V1: ts, owner_seen, phone_seen, person_count, state, owner_basis)
             if pd.owner_only():  # added (편의 기능 ①: 등록 사용자는 침입자가 아님 → 미등록 인원만 침입 게시)
                 detected[person_cls] = 0
             cd.add(names, detected, save_dir, im0)  # added

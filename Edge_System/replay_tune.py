@@ -6,7 +6,10 @@
   - 재생: presence.MeasureGate + FocusTracker 를 그대로 사용 (측정 대기 PAUSED 프레임은 측정 OFF 로)
   - 채점: evaluate.evaluate() 의 '얼굴+폰' 결과를 그대로 사용 (1차 실험 보고와 같은 정의)
 
-재생할 수 있는 파라미터: ABSENT_SEC · CONFIRM_FRAMES · PHONE_SEC · PHONE_END_SEC (· PHONE_GAP_SEC)
+재생할 수 있는 파라미터: ABSENT_SEC · CONFIRM_FRAMES · PHONE_SEC · PHONE_END_SEC (· PHONE_GAP_SEC) · OWNER_TRACK(#15)
+  OWNER_TRACK 재생: presence.OwnerTrack 을 그대로 쓰되, 로그에는 person 박스 좌표가 없으므로
+  'person 박스가 1개 이상 있으면 직전 본인 위치와 겹친다'고 근사한다 (1차 · 2차 실험은 모두 혼자 앉은 장면).
+  이 근사로는 '그 자리에서 다른 사람 얼굴' 전환은 재생되지 않는다 (단위 테스트로 확인).
 재생할 수 없는 것
   - FACE_THRESHOLD: 로그에는 식별 결과(0/1)만 있고 LBPH 거리값이 없다 → 임계값을 바꾼 결과는 다시 찍어야 한다
   - PHONE_CLASSES: phone_seen 은 기록 당시 클래스로 이미 합쳐진 값이다 (V6 이전 로그는 cell phone 만)
@@ -24,7 +27,7 @@ from pathlib import Path
 
 import evaluate
 import params
-from presence import PAUSED, FocusTracker, MeasureGate
+from presence import IDLE, PAUSED, FocusTracker, MeasureGate, OwnerTrack
 
 EDGE_DIR = Path(__file__).resolve().parent
 LOG_DIR = EDGE_DIR / 'logs'
@@ -53,25 +56,39 @@ EXPERIMENTS = [
     ('T3 폰 사용 (개선 전)', 'edge_20261130_1524.csv', 'gt_20261130_1530.csv', BEFORE_V6),
     ('T3 폰 사용 (개선 후)', 'edge_20261130_1614.csv', 'gt_20261130_1611.csv', DEFAULT),
     ('T5 고개 숙여 필기', 'edge_20261130_1618.csv', 'gt_20261130_1618.csv', DEFAULT),
+    ('T5 고개 숙임 (2차, #15 개선 전)', 'edge_20261203_1611.csv', 'gt_20261203_1612.csv', DEFAULT),
 ]
+PROXY_BOX = (0.0, 0.0, 1.0, 1.0)   # 로그에 박스 좌표가 없어 person 박스는 모두 같은 자리로 본다
 
 
 # ---------------------------------------------------------------------- 재생
+def face_seen(fr):
+    """그 프레임의 얼굴 식별 원재료 (위치 유지로 '있음' 이 된 프레임은 얼굴로 본 것이 아님)."""
+    return fr.owner and fr.basis != 'track'
+
+
 def replay(frames, absent_sec, confirm_frames, phone_sec, phone_end_sec,
-           phone_gap_sec=params.DEFAULT_PHONE_GAP_SEC):
+           phone_gap_sec=params.DEFAULT_PHONE_GAP_SEC, owner_track=False):
     """프레임 로그 → (state 를 재생 결과로 바꾼 프레임 목록, 세션 요약 목록).
-    실시간 Edge(PresenceDetection.update)와 같은 순서로 MeasureGate.step 을 호출한다."""
+    실시간 Edge(PresenceDetection.update)와 같은 순서로 OwnerTrack.update → MeasureGate.step 을 호출한다.
+    owner_track=True 면 #15 본인 위치 유지 (모듈 설명의 근사). 결과 프레임의 owner 는 '본인 있음', basis 는 판정 근거."""
     tracker = FocusTracker(absent_sec, int(confirm_frames), phone_sec=phone_sec, phone_gap_sec=phone_gap_sec,
                            phone_end_sec=phone_end_sec)
     gate = MeasureGate(tracker)
+    track = OwnerTrack(owner_track, other_frames=int(confirm_frames))
     out = []
     for fr in frames:
         if fr.state == PAUSED:  # 기록 당시 측정 대기 → 측정 OFF (얼굴 식별 결과 없음)
             gate.step(fr.ts, enabled=False)
+            track.reset()
             out.append(fr)
             continue
-        gate.step(fr.ts, True, fr.owner, fr.phone)
-        out.append(fr._replace(state=tracker.state))
+        persons = [(PROXY_BOX, face_seen(fr), False)] if fr.persons or face_seen(fr) else []
+        present, basis, _ = track.update(fr.ts, tracker.state != IDLE, persons)
+        gate.step(fr.ts, True, present, fr.phone)
+        if tracker.state == IDLE:
+            track.reset()
+        out.append(fr._replace(state=tracker.state, owner=present, basis=basis))
     tracker.finish()
     return out, list(tracker.sessions)
 
@@ -83,13 +100,17 @@ def reproduction_rate(frames, recorded):
     return same / len(frames) if frames else None
 
 
-def score(frames, gt, combo, phone_gap=params.DEFAULT_PHONE_GAP_SEC):
-    """조합 1개 → evaluate 의 '얼굴+폰' 지표."""
-    replayed, _ = replay(frames, phone_gap_sec=phone_gap, **combo)
+def score(frames, gt, combo, phone_gap=params.DEFAULT_PHONE_GAP_SEC, owner_track=False):
+    """조합 1개 → evaluate 의 '얼굴+폰' 지표 (+ 정답 비움 칸 중 비움으로 잡은 비율 · 정답 공부 칸 중 비움으로 잡은 칸)."""
+    replayed, _ = replay(frames, phone_gap_sec=phone_gap, owner_track=owner_track, **combo)
     rep = evaluate.evaluate(replayed, gt, phone_gap)
     m = evaluate.by_key(rep, 'face_phone')
+    conf = m['confusion']
+    away_gt = sum(conf['away'].values())
     return {'focus_gt': m['focus_gt'], 'focus_pred': m['focus_pred'], 'err': m['err'], 'err_pct': m['err_pct'],
-            'agree': m['agree'], 'lat': m['lat_mean'], 'missed': m['lat_missed'] or 0}
+            'agree': m['agree'], 'lat': m['lat_mean'], 'missed': m['lat_missed'] or 0,
+            'away_gt': away_gt, 'away_hit': conf['away']['away'],
+            'study_as_away': conf['study']['away']}
 
 
 def load_experiments(log_dir=LOG_DIR, experiments=EXPERIMENTS):
@@ -173,6 +194,23 @@ def per_experiment_table(data, combo, label):
     return f'#### {label} ({fmt_combo(combo)})\n\n' + md(head, rows)
 
 
+def owner_track_table(data, combo=DEFAULT):
+    """#15 전후: 같은 로그를 OWNER_TRACK=0(예전, 얼굴로만) · 1(위치 유지)로 재생한 '얼굴+폰' 결과."""
+    rows = []
+    for d in data:
+        a, b = (score(d['frames'], d['gt'], combo, owner_track=t) for t in (False, True))
+        away = f"{a['away_gt']}" if a['away_gt'] else '-'
+
+        def cells(r):
+            hit = f"{r['away_hit']}/{r['away_gt']}" if r['away_gt'] else '-'
+            return [r['focus_pred'], f"{r['err']:+d}", f"{100 * r['agree']:.1f}%", r['study_as_away'], hit]
+        rows.append([d['name'], a['focus_gt'], away] + cells(a) + cells(b))
+    head = ['실험', '정답 순공(초)', '정답 비움(초)',
+            '전: 측정 순공', '전: 오차(초)', '전: 일치율', '전: 공부→비움(초)', '전: 비움 감지(초)',
+            '후: 측정 순공', '후: 오차(초)', '후: 일치율', '후: 공부→비움(초)', '후: 비움 감지(초)']
+    return md(head, rows)
+
+
 def agg_cells(agg):
     return [f"{agg['abs_err']:.1f}", f"{agg['abs_err_pct']:.1f}%", f"{100 * agg['agree']:.1f}%",
             f"{100 * agg['min_agree']:.1f}%", fmt_lat(agg['lat']), agg['missed']]
@@ -186,8 +224,12 @@ def report(data, top=10):
              md(['실험', 'Edge 로그', '정답 로그', '기록 당시 (ABSENT / CONFIRM / PHONE / PHONE_END)', '재현율'],
                 [[d['name'], d['edge'], d['gt_name'], fmt_combo(d['recorded']),
                   f"{100 * reproduction_rate(d['frames'], d['recorded']):.2f}%"] for d in data]), '']
+    lines += ['### #15 본인 위치 유지 전후 (전: OWNER_TRACK=0 얼굴로만 · 후: OWNER_TRACK=1, 나머지는 현재 기본값)', '',
+              owner_track_table(data), '',
+              '공부→비움 = 정답은 공부인데 자리 비움으로 잡은 칸 (고개 숙임 문제). 비움 감지 = 정답 비움 칸 중 비움으로 잡은 칸.',
+              '아래 표들은 얼굴로만 판정(OWNER_TRACK=0) 기준 — 1차 실험 튜닝(#14)과 같은 조건.', '']
     lines += ['### 실험별 결과', '', per_experiment_table(data, DEFAULT, '현재 기본값'), '']
-    lines += ['### 파라미터 하나씩 바꾸기 (나머지는 현재 기본값, 5개 실험 평균)', '']
+    lines += [f'### 파라미터 하나씩 바꾸기 (나머지는 현재 기본값, {len(data)}개 실험 평균)', '']
     for key, values in GRID.items():
         rows = [[f"{v:g}" + (' (기본)' if v == DEFAULT[key] else '')] + agg_cells(agg)
                 for v, _, agg in sensitivity(data, key, values)]
@@ -214,6 +256,7 @@ def main(argv=None):
     ap.add_argument('--pair', nargs=2, metavar=('EDGE_CSV', 'GT_CSV'), help='로그 쌍 1개만 (기본: EXPERIMENTS)')
     ap.add_argument('--top', type=int, default=10)
     ap.add_argument('--md', help='결과를 Markdown 파일로 저장')
+    ap.add_argument('--owner-track', action='store_true', help='#15 본인 위치 유지 전후 표만')
     a = ap.parse_args(argv)
     if a.pair:
         exps = [(Path(a.pair[0]).name, str(Path(a.pair[0]).resolve()), str(Path(a.pair[1]).resolve()), DEFAULT)]
@@ -222,7 +265,7 @@ def main(argv=None):
         data = load_experiments(a.log_dir)
     if not data:
         raise SystemExit('재생할 로그가 없습니다 (LOG_FRAMES=1 로 기록한 edge_*.csv 와 gt_*.csv 필요)')
-    text = report(data, a.top)
+    text = owner_track_table(data) if a.owner_track else report(data, a.top)
     print(text)
     if a.md:
         Path(a.md).write_text(text + '\n', encoding='utf-8')

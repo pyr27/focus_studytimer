@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 EDGE_DIR = Path(__file__).resolve().parent
+ON_WINDOWS = os.name == 'nt'   # 테스트는 이 값을 바꿔치기한다 (os.name 을 바꾸면 pathlib 까지 Windows 로 착각)
 LOG_DIR = Path(os.environ.get('FOCUS_STATE_DIR') or EDGE_DIR / 'logs')  # 개발 · 확인용으로 바꿀 수 있음
 LOG_FILE = LOG_DIR / 'launcher.log'
 STATE_FILE = LOG_DIR / 'launcher.state.json'
@@ -83,7 +84,7 @@ def pid_alive(pid):
     if not pid or int(pid) <= 0:
         return False
     pid = int(pid)
-    if os.name == 'nt':
+    if ON_WINDOWS:
         import ctypes
         from ctypes import wintypes
         kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -126,7 +127,7 @@ def describe(data):
 def pythonw_path(python=sys.executable):
     """창 없는 파이썬 (python.exe 옆의 pythonw.exe). 없으면 python 그대로."""
     p = Path(python)
-    w = p.with_name('pythonw.exe' if p.name.lower().startswith('python') and os.name == 'nt' else p.name)
+    w = p.with_name('pythonw.exe' if p.name.lower().startswith('python') and ON_WINDOWS else p.name)
     return str(w if w.exists() else p)
 
 
@@ -134,7 +135,7 @@ def spawn_background(launcher, env, python=None, popen=subprocess.Popen):
     """창 없이 실행기 시작 (이 콘솔과 분리). env 에는 토큰이 들어갈 수 있음 (프로세스 환경변수 — 파일 · 명령줄 아님)."""
     cmd = [python or pythonw_path(), str(launcher), '--background']
     flags = 0
-    if os.name == 'nt':
+    if ON_WINDOWS:
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
     return popen(cmd, cwd=str(EDGE_DIR), env=env, creationflags=flags, close_fds=True,
                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -154,7 +155,7 @@ def clear_stop(stop_file=STOP_FILE):
 
 
 def kill(pid):
-    if os.name == 'nt':
+    if ON_WINDOWS:
         subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
         os.kill(int(pid), 9)

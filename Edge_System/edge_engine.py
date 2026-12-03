@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 EDGE_DIR = Path(__file__).resolve().parent
+ON_WINDOWS = os.name == 'nt'   # 테스트는 이 값을 바꿔치기한다 (os.name 을 바꾸면 pathlib 까지 Windows 로 착각)
 UNKNOWN_HINT_SEC = 30.0
 REENROLL_HINT = '얼굴을 알아보지 못하고 있어요 — 조명이 바뀌었다면 start_focus.bat --enroll 로 얼굴을 다시 등록해 보세요'
 MEASURE_POLL_SEC = 2.0   # 측정 중 제어값 확인 · 상태 보고 간격
@@ -91,7 +92,7 @@ def open_camera(source, cv2_module=None):
     """웹캠 열기 — Windows 는 DirectShow(CAP_DSHOW, 이 PC 에서 0.9s · MSMF 2.2s). 실패하면 기본 방식으로 다시."""
     cv2 = cv2_module or __import__('cv2')
     src = int(source) if str(source).isdigit() else source
-    if os.name == 'nt' and isinstance(src, int):
+    if ON_WINDOWS and isinstance(src, int):
         cap = cv2.VideoCapture(src, cv2.CAP_DSHOW)
         if cap.isOpened():
             return cap
