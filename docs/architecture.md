@@ -32,7 +32,7 @@ Edge  (5초마다)  ── PUT /api/status/ {state, present_sec…} ─▶ 서�
 | 계층 | 모듈 | 책임 | 02에서 가져옴 |
 |---|---|---|---|
 | edge | `detect.py` | YOLO 루프, 모듈 호출 | ✔ (수정 5+3곳) |
-| edge | `presence.py` | 얼굴 식별 + 재석/비움/딴짓 상태 | ✔ |
+| edge | `presence.py` | 얼굴 식별 + 재석/비움/딴짓 상태. 세션 중에는 얼굴이 안 보여도 같은 자리의 person 박스로 본인 유지(OwnerTrack, #15) | ✔ |
 | edge | `params.py` | 폰 판정 기본값 (PHONE_CLASSES · PHONE_SEC · PHONE_END_SEC), 변경 기록은 `docs/tuning.md` | |
 | edge | `distraction.py` | cell phone 기반 딴짓 판정 (신규) | |
 | edge | `offline_queue.py` | 세션 · 이벤트 SQLite 오프라인 큐 (`Edge_System/queue.sqlite3`), 지수 백오프 재전송 (E4, 신규) | |

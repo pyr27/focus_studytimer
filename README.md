@@ -57,7 +57,7 @@ python manage.py runserver 0.0.0.0:8000
 |---|---|
 | `start_focus.bat --status` | 실행 중인지 · 대기/측정 상태 · 마지막 시작 시간 · 자동 실행 여부 |
 | `start_focus.bat --stop` | 백그라운드 실행기 끄기 (진행 중 세션 저장 · 카메라 해제 후 종료) |
-| `start_focus.bat --enroll` | 얼굴 다시 등록 — 기존 샘플에 지금 조명의 샘플을 더해 여러 조명을 함께 학습 (측정 중에는 안 됨) |
+| `start_focus.bat --enroll` | 얼굴 다시 등록 — 정면 → 왼쪽 · 오른쪽 → 살짝 숙이기 → 공부 자세 순서로 안내하며 찍고, 기존 샘플에 더해 여러 조명 · 자세를 함께 학습 (측정 중에는 안 됨) |
 | `start_focus.bat --install-autostart` | PC 를 켤 때 **창 없이** 자동 실행 (시작프로그램 폴더에 `Focus Edge.vbs`) |
 | `start_focus.bat --remove-autostart` | 자동 실행 해제 |
 | `start_focus.bat --logout` | 저장된 로그인(토큰) 삭제 (실행 중이면 끔) |
@@ -73,7 +73,7 @@ bat 은 `Edge_System\venv` → `Edge_System\.venv` → 저장소 루트 `venv` �
 cd Edge_System
 python -m venv venv; venv\Scripts\activate; pip install -r requirements.txt
 $env:BLOG_HOST = "<서버 주소>"; $env:BLOG_USER = "<계정>"; $env:BLOG_PASS = "<비밀번호>"   # 또는 $env:BLOG_TOKEN = "<토큰>"
-python enroll_face.py --name <계정>      # 얼굴 등록 (1회, faces/<계정>.yml)
+python enroll_face.py --name <계정>      # 얼굴 등록 (1회, faces/<계정>.yml) — 자세별 5단계 안내 · 3초 카운트다운 · 단계별 장수 요약
 python detect.py --weights yolov5s.pt --source 0
 ```
 - 이 방식은 실행하자마자 카메라가 켜지고, 앱 · 웹의 **측정 시작** 버튼을 눌러야 측정이 시작된다 (`REMOTE_CONTROL` 로 끌 수 있음)
@@ -110,6 +110,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 | Edge | `REMOTE_CONTROL` | 앱 · 웹의 측정 시작/종료 버튼 따르기 (끄면 항상 측정) | `Edge_System/remote_control.py` |
 | Edge | `CONTROL_POLL_SEC` | 측정 제어값 조회 간격 | `Edge_System/remote_control.py` |
 | Edge | `ABSENT_SEC` · `CONFIRM_FRAMES` · `FACE_THRESHOLD` | 세션 종료 기준 · 재석 확정 프레임 수 · 얼굴 식별 임계값(기본 70, `params.py`) | `Edge_System/presence.py` |
+| Edge | `OWNER_TRACK` · `OWNER_TRACK_IOU` · `OWNER_TRACK_GAP_SEC` | 본인 위치 유지(기본 켜짐, 0 이면 얼굴로만) · 같은 자리 IoU(0.3) · 박스 끊김 허용(1초) — 고개를 숙여 얼굴이 안 보여도 같은 자리에 있으면 재석 (#15, docs/tuning.md) | `Edge_System/presence.py` · `params.py` |
 | Edge | `PHONE_CLASSES` · `PHONE_SEC` · `PHONE_END_SEC` · `PHONE_GAP_SEC` | 딴짓(휴대폰) 판정 클래스 · 시작 · 해제 · 깜빡임 허용 시간 | `Edge_System/params.py` |
 | Edge | `SHOW_PREVIEW` · `PREVIEW_WIDTH` | 미리보기 창 표시 · 시작 너비 | `Edge_System/preview.py` |
 | Edge | `LOG_FRAMES` · `LOG_DIR` | 검증용 프레임 로그 CSV 켜기 · 저장 폴더 | `Edge_System/frame_logger.py` |
