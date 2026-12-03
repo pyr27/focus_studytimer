@@ -187,6 +187,9 @@ def detect_command(source=0, python=sys.executable):
     return [python, str(EDGE_DIR / 'detect.py'), '--weights', str(EDGE_DIR / 'yolov5s.pt'), '--source', str(source)]
 
 
+ENROLL_GUIDE = '창의 안내에 따라 정면 → 왼쪽 · 오른쪽 → 살짝 숙이기 → 공부하는 자세 순서로 찍어요'  # enroll_face.py STAGES (#15)
+
+
 def enroll_command(username, source=0, python=sys.executable, append=False):
     cmd = [python, str(EDGE_DIR / 'enroll_face.py'), '--name', username, '--source', str(source)]
     return cmd + ['--append'] if append else cmd
@@ -297,7 +300,7 @@ def session_without_prompt(config_path, store, env=None):
 def ensure_face(username, source, input_fn=input, run_fn=run_child, faces_dir=FACES_DIR, out=print, ask_retry=True):
     """얼굴 모델이 없으면 등록. 등록됐으면 True, 사용자가 그만두면(또는 ask_retry=False 이고 실패하면) False."""
     while not has_face(username, faces_dir):
-        out(f'"{username}" 으로 등록된 얼굴이 없습니다. 얼굴을 등록합니다.')
+        out(f'"{username}" 으로 등록된 얼굴이 없습니다. 얼굴을 등록합니다 — ' + ENROLL_GUIDE)
         out('카메라 창이 뜨면 정면을 보고 고개를 천천히 조금씩 돌려 주세요. (s: 바로 저장, q: 취소)\n')
         run_fn(enroll_command(username, source), cwd=str(EDGE_DIR))
         if has_face(username, faces_dir):
@@ -633,7 +636,7 @@ def enroll_main(args, out, input_fn, getpass_fn, token_fn, control_fn, store, co
             out('\n취소했습니다.')
             return 1
     append = has_face(username, faces_dir)
-    out(f'"{username}" 얼굴을 {"다시 " if append else ""}등록합니다 — 지금 조명에서 정면을 보고 고개를 천천히 돌려 주세요.')
+    out(f'"{username}" 얼굴을 {"다시 " if append else ""}등록합니다 — ' + ENROLL_GUIDE)
     if append:
         out('기존 샘플은 그대로 두고 새 샘플을 더해요 (여러 조명을 함께 학습). 처음부터 다시 하려면 '
             'python enroll_face.py --name <아이디> 로 등록하세요.')
