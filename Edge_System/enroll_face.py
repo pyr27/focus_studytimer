@@ -24,6 +24,7 @@ import time
 
 FACE_SIZE = (200, 200)
 EDGE_DIR = pathlib.Path(__file__).resolve().parent
+ON_WINDOWS = os.name == 'nt'   # 테스트는 이 값을 바꿔치기한다 (os.name 을 바꾸면 pathlib 까지 Windows 로 착각)
 # 얼굴 검출용 Haar cascade: 레포에 동봉한 파일 우선, 없으면 OpenCV 내장 경로
 CASCADE = str(EDGE_DIR / 'haarcascade_frontalface_default.xml')
 FONT_CANDIDATES = [r'C:\Windows\Fonts\malgun.ttf', '/System/Library/Fonts/AppleSDGothicNeo.ttc',
@@ -169,7 +170,7 @@ def create_lbph():
 def open_camera(source):
     """Windows 는 DirectShow(CAP_DSHOW) 로 빨리 연다 (실패하면 기본 방식)."""
     import cv2
-    if os.name == 'nt' and isinstance(source, int):
+    if ON_WINDOWS and isinstance(source, int):
         cap = cv2.VideoCapture(source, cv2.CAP_DSHOW)
         if cap.isOpened():
             return cap

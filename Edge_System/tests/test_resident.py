@@ -212,13 +212,13 @@ class EngineHelpersTest(unittest.TestCase):
         cap = mock.Mock()
         cap.isOpened.return_value = True
         fake_cv2 = types.SimpleNamespace(CAP_DSHOW=700, VideoCapture=mock.Mock(return_value=cap))
-        with mock.patch.object(edge_engine.os, 'name', 'nt'):
+        with mock.patch.object(edge_engine, 'ON_WINDOWS', True):
             self.assertIs(cap, edge_engine.open_camera(0, fake_cv2))
         fake_cv2.VideoCapture.assert_called_once_with(0, 700)
         closed = mock.Mock()
         closed.isOpened.return_value = False
         fake_cv2.VideoCapture = mock.Mock(side_effect=[closed, cap])
-        with mock.patch.object(edge_engine.os, 'name', 'nt'):
+        with mock.patch.object(edge_engine, 'ON_WINDOWS', True):
             edge_engine.open_camera('0', fake_cv2)
         self.assertEqual(((0,),), fake_cv2.VideoCapture.call_args_list[1][:1])   # DSHOW 실패 → 기본 방식
 
@@ -290,10 +290,22 @@ class BackgroundTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             py = Path(d) / 'python.exe'
             py.write_text('')
-            with mock.patch.object(background.os, 'name', 'nt'):
+            with mock.patch.object(background, 'ON_WINDOWS', True):
                 self.assertEqual(str(py), background.pythonw_path(str(py)))        # pythonw 없으면 그대로
                 (Path(d) / 'pythonw.exe').write_text('')
                 self.assertEqual(str(Path(d) / 'pythonw.exe'), background.pythonw_path(str(py)))
+            with mock.patch.object(background, 'ON_WINDOWS', False):
+                self.assertEqual(str(py), background.pythonw_path(str(py)))        # Windows 가 아니면 그대로
+
+    def test_no_test_patches_global_os_name(self):
+        """os.name 을 바꿔치기하면 같은 프로세스의 pathlib 까지 WindowsPath/PosixPath 를 잘못 고른다 (Linux CI 실패 원인).
+        OS 분기는 모듈의 ON_WINDOWS 를 바꿔서 테스트한다."""
+        import re
+        pattern = re.compile(r"""patch(\.object)?\([^)]*\bos\b[^)]*['"]name['"]|os\.name\s*=(?!=)""")
+        offenders = [f'{p.name}:{i}' for p in Path(__file__).parent.glob('test_*.py')
+                     for i, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1)
+                     if pattern.search(line) and 'pattern' not in line]
+        self.assertEqual([], offenders)
 
 
 class MainModesTest(unittest.TestCase):
