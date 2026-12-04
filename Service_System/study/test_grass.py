@@ -171,3 +171,18 @@ class GrassWebTest(StatsTestBase):
         self.assertIn('data-tip="12월 3일 · 순공 10분"', html)
         self.assertIn('최근 26주 총 순공 <b>2시간 20분</b> · 공부한 날 <b>2일</b> · 연속 공부 <b>2일</b>', html)
         self.assertEqual(html.count(' data-tip="'), 181)                             # 6/7 ~ 12/4 (범례 칸 제외)
+
+    def test_dashboard_card_order(self):
+        """측정(가로 전체) → 오늘 순공 | 스터디 잔디 (2열 한 줄) → 뱃지 · 착석 시간 구성 · 최근 세션"""
+        self.client.credentials()
+        self.client.force_login(self.me)
+        html = self.client.get('/dashboard/').content.decode()
+        main = html[html.index('<main'):html.index('</main>')]
+        order = ['<h3>측정</h3>', '오늘 순공부시간</h3>', 'id="grass-title"', '<h3>뱃지</h3>',
+                 '<h3>착석 시간 구성</h3>', '<h3>최근 세션']
+        pos = [main.index(k) for k in order]
+        self.assertEqual(pos, sorted(pos))
+        # 측정만 가로 전체, 오늘 순공 · 잔디는 한 칸씩 (900px 이상에서 나란히)
+        self.assertIn('<section class="card span2 measure">', main)
+        self.assertIn('<section class="card grass-card"', main)
+        self.assertNotIn('span2 grass-card', main)
