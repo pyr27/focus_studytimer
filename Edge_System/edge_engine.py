@@ -246,8 +246,9 @@ class MeasureEngine:
                     result = 'disabled'
                     break
         finally:
-            if result != 'disabled':
-                pd.close()                                             # 진행 중 세션을 마지막 인식 시각으로 닫아 전송
+            # 진행 중 세션을 마지막 인식 시각으로 닫아 큐에 저장 — 측정 종료(이미 닫힘 → 아무것도 안 함) · 실행기 종료 ·
+            # 예외 모두. 예전엔 예외 때 건너뛰어 client.close() 뒤 atexit 에서 닫힌 큐에 쓰다 세션을 잃었다 (12/3)
+            pd.close()
             control.stop()
             cap.release()
             if preview.enabled:

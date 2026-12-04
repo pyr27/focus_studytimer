@@ -29,6 +29,7 @@ Usage - formats:
 """
 
 import argparse
+import atexit
 import csv
 import os
 import platform
@@ -69,7 +70,7 @@ from api_client import ApiClient  # added (E3: 서버 전송 공용 클라이언
 from remote_control import RemoteControl  # added (측정 시작/종료 제어 · 실시간 상태 보고)
 from preview import PreviewWindow  # added (미리보기 창 크기 조절 · SHOW_PREVIEW · PREVIEW_WIDTH)
 from changedetection import ChangeDetection  # added
-from presence import PresenceDetection  # added (편의 기능 ①)
+from presence import PresenceDetection, shutdown  # added (편의 기능 ① · 종료 순서)
 from frame_logger import FrameLogger  # added (V1: LOG_FRAMES=1 이면 프레임 로그 CSV)
 
 
@@ -181,6 +182,7 @@ def run(
     cd = ChangeDetection(names, client)  # added
     pd = PresenceDetection(client)  # added (편의 기능 ①: 등록 사용자 얼굴 식별 → 재석/자리 비움 + 세션 전송)
     pd.control = RemoteControl(client, snapshot=pd.status_snapshot)  # added (앱 · 웹 측정 시작/종료 + 5초 상태 보고)
+    atexit.register(shutdown, pd, client)  # added: Ctrl+C 종료 때 세션 닫기 → 큐 저장 → 전송 시도 → 큐 닫기 (한 함수가 순서를 정함)
     person_cls = next(i for i, n in (names.items() if isinstance(names, dict) else enumerate(names)) if n == 'person')  # added
     phone_ids = {i for i, n in (names.items() if isinstance(names, dict) else enumerate(names))
                  if n in PresenceDetection.PHONE_CLASSES}  # added (E2 · V6: PHONE_CLASSES 중 모델에 있는 것)
@@ -336,6 +338,7 @@ def run(
         # Print time (inference-only)
         LOGGER.info(f"{s}{'' if len(det) else '(no detections), '}{dt[1].dt * 1e3:.1f}ms")
 
+    shutdown(pd, client)  # added: 입력이 끝나 정상 종료할 때도 같은 순서 (atexit 에서 다시 불려도 안전)
     fl.close()  # added (V1)
 
     # Print results

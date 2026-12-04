@@ -398,8 +398,14 @@ class Resident:
         def on_status(timer):
             self.last_timer = timer
             self.state_fn('measuring', last_start=timer.line(), last_start_sec=round(timer.total, 1))
-        result = self.engine.measure(self.client, self.s.username, self.stop_event, detect_sec=detect_sec,
-                                     on_status=on_status)
+        done = threading.Event()
+        watcher = threading.Thread(target=self._watch_stop, args=(done,), name='stop-watch', daemon=True)
+        watcher.start()
+        try:
+            result = self.engine.measure(self.client, self.s.username, self.stop_event, detect_sec=detect_sec,
+                                         on_status=on_status)
+        finally:
+            done.set()
         self.measurements += 1
         if result == 'stop':
             self.stop_event.set()
@@ -412,6 +418,12 @@ class Resident:
             self.out('[대기] 측정이 끝나 카메라를 껐어요. 다시 대기 중이에요.\n')
         self.status_fn(self.s.host, self.s.token, idle_status(self.engine.hint))
         return 'measured'
+
+    def _watch_stop(self, done, interval=0.5):
+        """측정 중에도 끄기 요청(--stop · --logout 의 정지 파일)을 본다 → stop_event 를 세워 측정 루프가 세션을 닫고 끝나게.
+        예전엔 측정 루프가 정지 파일을 보지 않아 20초 뒤 강제 종료되며 진행 중 세션을 잃었다."""
+        while not done.is_set() and not self.stopping():
+            done.wait(interval)
 
     def handle_unauthorized(self):
         self.out('[대기] 서버가 저장된 로그인을 거부했어요 (만료).')

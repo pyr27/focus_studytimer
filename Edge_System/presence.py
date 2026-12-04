@@ -23,7 +23,6 @@ PHONE_GAP_SEC 이하의 짧은 미검출(YOLO 깜빡임)은 연속으로 본다.
 환경변수: ABSENT_SEC(30) · CONFIRM_FRAMES(3) · FACE_THRESHOLD(70, params.py) · PHONE_CLASSES(cell phone,remote)
           PHONE_SEC(5) · PHONE_END_SEC(3) · PHONE_GAP_SEC(1) · OWNER_TRACK(1) · OWNER_TRACK_IOU(0.3) · OWNER_TRACK_GAP_SEC(1)   — 기본값 · 변경 이력: params.py, docs/tuning.md
 """
-import atexit
 import os
 import pathlib
 import time
@@ -330,6 +329,18 @@ class SessionReporter:
             self.session_uuid = None
 
 
+def shutdown(pd, client, timeout=5.0):
+    """Edge 종료 순서를 한 곳에서 고정한다 (atexit 콜백 순서에 기대지 않음, 12/3 세션 유실 수정):
+    ① 진행 중 세션 닫기 → ② 세션 · 이벤트를 오프라인 큐에 저장 (①② = pd.close)
+    → ③ 전송 시도 → ④ 큐 닫기 (③④ = client.close). ① 에서 예외가 나도 ③④ 는 한다. 두 번 불러도 안전."""
+    try:
+        if pd is not None:
+            pd.close()
+    finally:
+        if client is not None:
+            client.close(timeout)
+
+
 class PresenceDetection:
     username = os.environ.get('BLOG_USER', 'admin')
     ABSENT_SEC = env_float('ABSENT_SEC', 30)               # 이 시간 이상 안 보이면 세션 종료
@@ -371,7 +382,7 @@ class PresenceDetection:
                                     phone_gap_sec=self.PHONE_GAP_SEC, phone_end_sec=self.PHONE_END_SEC)
         self.gate = MeasureGate(self.tracker)
         self.enabled = True
-        atexit.register(self.close)  # ApiClient.close 보다 나중에 등록 → 먼저 실행 (세션 전송 후 flush)
+        # 종료 때 close() 는 atexit 이 아니라 shutdown(pd, client) 으로 직접 부른다 (큐가 닫히기 전에 세션 저장)
         print(f'[Presence] enabled for {self.username} ({model}) '
               f'(ABSENT_SEC={self.ABSENT_SEC:g}, CONFIRM_FRAMES={self.CONFIRM_FRAMES}, FACE_THRESHOLD={self.THRESHOLD:g}, '
               f'PHONE_CLASSES={",".join(self.PHONE_CLASSES)}, PHONE_SEC={self.PHONE_SEC:g}, '
@@ -379,7 +390,8 @@ class PresenceDetection:
               f'OWNER_TRACK={int(self.OWNER_TRACK)})')
 
     def close(self):
-        """종료 시 진행 중인 세션을 마지막 인식 시각으로 닫아 전송 (Ctrl+C 로 끝내도 세션이 남도록)."""
+        """종료 시 진행 중인 세션을 마지막 인식 시각으로 닫아 큐에 저장 (Ctrl+C 로 끝내도 세션이 남도록).
+        진행 중 세션이 없으면(IDLE) 아무것도 안 하므로 두 번 불러도 안전."""
         if not self.enabled:
             return
         for kind, info in self.tracker.finish():
