@@ -56,6 +56,10 @@
       .hide-sm{display:none}}
     /* 측정 ON/OFF (목업 .toggle) + 실시간 상태 */
     .pill.r{background:#FDE2E2;color:#C0392B}
+    /* 측정을 켰는데 Edge 가 꺼져 있음 (15초 넘게 보고 없음) — 토글 바로 아래에 눈에 띄게 */
+    .edge-off{margin-top:12px;padding:10px 12px;border-radius:12px;background:#FDE2E2;color:#B42318;
+              border-left:4px solid #E5484D;font-size:14px;font-weight:700;line-height:1.5}
+    .edge-off[hidden]{display:none}
     .measure .title{font-size:15px;font-weight:700}
     .switch{width:52px;height:30px;border-radius:999px;border:0;background:#D7DCE6;position:relative;cursor:pointer;flex:none;transition:background .15s}
     .switch::after{content:'';position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
@@ -147,6 +151,7 @@
                   title="{% if live.enabled %}측정 종료{% else %}측정 시작{% endif %}"></button>
         </form>
       </div>
+      <p class="edge-off" id="edge-off" role="alert"{% if not live.enabled or live.online %} hidden{% endif %}>⚠ Edge 가 꺼져 있어 측정되지 않아요. PC 에서 start_focus.bat 을 실행하세요</p>
     </section>
     <section class="card">
       <div class="row">
@@ -293,6 +298,8 @@
       else { text = '자리 비움'; cls = 'r'; }
       pill.textContent = text;
       pill.className = 'pill ' + cls;
+      // 측정 ON 인데 Edge 가 OFFLINE (15초 넘게 보고 없음) → 경고를 계속 보여 줌
+      document.getElementById('edge-off').hidden = !(st && st.enabled && !st.online);
       // Edge 안내 (예: 본인 얼굴을 30초 넘게 못 알아봄 → 얼굴 재등록) — 없으면 원래 안내 문구
       var note = document.getElementById('live-note');
       if (note.dataset.base === undefined) note.dataset.base = note.textContent;

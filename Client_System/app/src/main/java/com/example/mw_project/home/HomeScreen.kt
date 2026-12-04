@@ -54,7 +54,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -171,11 +173,12 @@ class HomeState {
         measuring = enabled
         controlBusy = true
         controlError = null
-        when (val r = api.setMeasuring(enabled)) {
-            is ApiResult.Success -> measuring = r.data.enabled
-            is ApiResult.Failure -> { measuring = before; controlError = r.error.message }
+        val ok = when (val r = api.setMeasuring(enabled)) {
+            is ApiResult.Success -> { measuring = r.data.enabled; true }
+            is ApiResult.Failure -> { measuring = before; controlError = r.error.message; false }
         }
         controlBusy = false
+        if (ok && enabled) refreshLive(api)   // 켜자마자 Edge 가 꺼져 있는지 확인 → 경고 (5초 기다리지 않음)
     }
 }
 
@@ -218,6 +221,8 @@ fun HomeScreen(api: FocusApi, state: HomeState, modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(11.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                // 측정 ON 인데 Edge 가 OFFLINE → 홈 맨 위에 경고 (Edge 가 다시 보고하거나 측정을 끌 때까지)
+                Format.edgeOffWarning(state.measuring, state.live)?.let { w -> item { EdgeOffBanner(w) } }
                 state.error?.let { err -> item { ErrorCard(err.message, onRetry = refresh) } }
                 item { FocusTimeCard(data.stats, state.live, state.goal, onEditGoal = { editGoal = true }) }
                 item { MeasureCard(state.measuring, state.live, state.controlBusy, state.controlError, toggle) }
@@ -264,6 +269,22 @@ private fun LivePill(live: LiveStatus?) {
     Box(Modifier.semantics { contentDescription = "실시간 상태: $text" }) { Pill(text, fg, bg) }
 }
 
+/** 홈 맨 위 경고: 측정을 켰는데 PC 의 Edge 가 꺼져 있음 */
+@Composable
+private fun EdgeOffBanner(text: String) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(FocusRedSoft, RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "경고: $text" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("⚠", color = FocusRed, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(10.dp))
+        Text(text, color = FocusRed, fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp)
+    }
+}
+
 /** 카드: 측정 ON/OFF (목업 '측정' 카드 + 초록 토글). PUT /api/control/ → PC 의 Edge 가 5초 안에 반영 */
 @Composable
 private fun MeasureCard(
@@ -280,13 +301,15 @@ private fun MeasureCard(
                 CardLabel("측정")
                 Spacer(Modifier.height(2.dp))
                 Text("카메라 측정 ${if (on) "ON" else "OFF"}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = FocusInk)
+                val warning = Format.edgeOffWarning(measuring, live)
                 Text(
                     when {
-                        on && live?.online == false -> "PC 에서 Edge(detect.py)를 실행해 주세요"
+                        warning != null -> "⚠ $warning"     // 토글 옆에도 같은 경고
                         on -> "끄면 진행 중인 세션을 닫아 저장해요"
                         else -> "켜면 PC 의 Edge 가 얼굴 식별을 시작해요"
                     },
-                    fontSize = 12.sp, color = FocusMute,
+                    fontSize = 12.sp, color = if (warning != null) FocusRed else FocusMute,
+                    fontWeight = if (warning != null) FontWeight.Bold else FontWeight.Normal,
                 )
             }
             Switch(

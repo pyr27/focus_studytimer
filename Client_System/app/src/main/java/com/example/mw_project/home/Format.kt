@@ -77,6 +77,15 @@ object Format {
         else -> "자리 비움" to LiveKind.AWAY
     }
 
+    const val EDGE_OFF_WARNING = "Edge 가 꺼져 있어 측정되지 않아요. PC 에서 start_focus.bat 을 실행하세요"
+
+    /** 측정을 켰는데(또는 켜져 있는데) Edge 가 OFFLINE(서버 기준 15초 넘게 보고 없음) → 경고 문구, 아니면 null.
+     *  measuring: 이 화면의 토글 값 (방금 누른 값이 바로 반영), null 이면 서버 enabled. 상태를 아직 못 받았으면 경고 안 함. */
+    fun edgeOffWarning(measuring: Boolean?, s: com.example.mw_project.data.LiveStatus?): String? {
+        if (s == null || s.online) return null
+        return if (measuring ?: s.enabled) EDGE_OFF_WARNING else null
+    }
+
     /** 세션 날짜 라벨: 오늘이면 "오늘", 아니면 "11/28" */
     fun dayLabel(iso: String, today: String): String {
         val d = dateOf(iso)
