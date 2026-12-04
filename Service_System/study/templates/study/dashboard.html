@@ -77,6 +77,25 @@
     .brand{font-size:18px;font-weight:900;color:var(--ink);margin-right:6px}.brand b{color:var(--navy)}
     .tab{padding:6px 12px;border-radius:10px;font-size:14px;font-weight:700;color:var(--mute)}
     .tab:hover{background:#EDEDFD;color:var(--navy)}.tab.on{background:#EDEDFD;color:var(--navy)}
+    /* 스터디 잔디: 열 = 주, 행 = 요일(일~토). 색은 앱 달력 히트맵과 같음 (ui/theme Heat*, 0 / 1h / 2h / 4h) */
+    :root{--h0:#EEF2F8;--h1:#DCFCE7;--h2:#86EFAC;--h3:#22C55E;--h4:#15803D}
+    .grass-card{min-width:0}  /* 그리드 칸이 잔디 폭만큼 늘어나지 않게 → 좁은 화면에서는 카드 안에서 가로 스크롤 */
+    .grass{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px}
+    .grass .wd{display:grid;grid-template-rows:14px repeat(7,13px);gap:3px;font-size:10px;color:var(--mute);flex:none;line-height:13px}
+    .grass .cols{display:flex;gap:3px}
+    .grass .col{display:grid;grid-template-rows:14px repeat(7,13px);gap:3px;flex:none}
+    .grass .mo{font-size:10px;color:var(--mute);white-space:nowrap;width:13px;overflow:visible;line-height:14px}
+    .gc{width:13px;height:13px;border-radius:3px;background:var(--h0);display:block}
+    .gc.l1{background:var(--h1)}.gc.l2{background:var(--h2)}.gc.l3{background:var(--h3)}.gc.l4{background:var(--h4)}
+    .gc.today{outline:2px solid #FFB020;outline-offset:1px}
+    .gc.blank{background:transparent}
+    .gc:not(.blank):hover{outline:2px solid var(--navy);outline-offset:1px}
+    .grass-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+    .grass-foot b{color:var(--ink)}
+    .legend{display:flex;gap:3px;align-items:center;font-size:11px;color:var(--mute)}
+    .legend .gc{display:inline-block}
+    .gtip{position:fixed;z-index:10;background:var(--ink);color:#fff;font-size:12px;padding:5px 9px;border-radius:8px;pointer-events:none;
+          white-space:nowrap;transform:translate(-50%,-100%);display:none}
   </style>
 </head>
 <body>
@@ -108,6 +127,26 @@
 
   <main class="wrap">
     {% for message in messages %}<div class="card span2 flash" role="status">{{ message }}</div>{% endfor %}
+    <section class="card span2 grass-card" aria-labelledby="grass-title">
+      <div class="row"><h3 id="grass-title">스터디 잔디 · 최근 {{ grass.summary.weeks }}주</h3>
+        {% if grass.summary.streak_days %}<span class="pill g">{{ grass.summary.streak_days }}일 연속 공부 중</span>{% endif %}</div>
+      <div class="grass" id="grass">
+        <div class="wd" aria-hidden="true"><span></span><span></span><span>월</span><span></span><span>수</span><span></span><span>금</span><span></span></div>
+        <div class="cols">
+          {% for col in grass.columns %}
+          <div class="col">
+            <span class="mo" aria-hidden="true">{{ col.month }}</span>
+            {% for c in col.cells %}{% if c %}<span class="gc l{{ c.level }}{% if c.date == grass.summary.end %} today{% endif %}" role="img" aria-label="{{ c.label }}" data-tip="{{ c.label }}"></span>{% else %}<span class="gc blank" aria-hidden="true"></span>{% endif %}{% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="grass-foot">
+        <span class="muted" id="grass-sum">최근 {{ grass.summary.weeks }}주 총 순공 <b>{{ grass.total }}</b> · 공부한 날 <b>{{ grass.summary.active_days }}일</b> · 연속 공부 <b>{{ grass.summary.streak_days }}일</b></span>
+        <span class="legend" aria-hidden="true">적음 <i class="gc"></i><i class="gc l1"></i><i class="gc l2"></i><i class="gc l3"></i><i class="gc l4"></i> 많음 · 1h / 2h / 4h</span>
+      </div>
+      <div class="gtip" id="gtip" role="tooltip"></div>
+    </section>
     <section class="card span2 measure">
       <div class="row">
         <div>
@@ -208,6 +247,25 @@
     </section>
   </main>
   {{ live|json_script:"live-init" }}
+  <script>
+  // 스터디 잔디: 최근 주가 보이도록 오른쪽 끝으로, 칸에 마우스를 올리면 "12월 4일 · 순공 2시간 10분"
+  (function () {
+    var grass = document.getElementById('grass'), tip = document.getElementById('gtip');
+    if (!grass) return;
+    grass.scrollLeft = grass.scrollWidth;
+    grass.addEventListener('mouseover', function (e) {
+      var t = e.target.closest('[data-tip]');
+      if (!t) { tip.style.display = 'none'; return; }
+      var r = t.getBoundingClientRect();
+      tip.textContent = t.dataset.tip;
+      tip.style.left = (r.left + r.width / 2) + 'px';
+      tip.style.top = (r.top - 6) + 'px';
+      tip.style.display = 'block';
+    });
+    grass.addEventListener('mouseleave', function () { tip.style.display = 'none'; });
+    grass.addEventListener('scroll', function () { tip.style.display = 'none'; });
+  })();
+  </script>
   <script>
   // 실시간 상태: Edge 가 5초마다 보고 → 5초마다 /api/status/ 조회 (세션 쿠키 인증)
   (function () {

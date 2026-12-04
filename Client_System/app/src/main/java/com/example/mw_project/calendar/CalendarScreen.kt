@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.sp
 import com.example.mw_project.data.ApiError
 import com.example.mw_project.data.ApiResult
 import com.example.mw_project.data.FocusApi
+import com.example.mw_project.data.GrassStats
+import com.example.mw_project.data.grassStats
 import com.example.mw_project.data.MonthlyStats
 import com.example.mw_project.data.StudyNote
 import com.example.mw_project.data.StudySession
@@ -68,6 +70,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
+/** 스터디 잔디 기간 (서버 기본값과 같음) */
+const val GRASS_WEEKS = 26
+
 /** 달력 탭 상태 (탭을 오가도 유지되도록 MainShell 에서 remember). */
 class CalendarState(today: String) {
     var today by mutableStateOf(today)
@@ -85,6 +90,35 @@ class CalendarState(today: String) {
     var note by mutableStateOf<StudyNote?>(null)
     var noteLoaded by mutableStateOf(false)
     var noteError by mutableStateOf<ApiError?>(null)
+
+    // 스터디 잔디 (/api/stats/grass/, 최근 26주)
+    var grass by mutableStateOf<GrassStats?>(null)
+    var grassLoading by mutableStateOf(false)
+    var grassError by mutableStateOf<ApiError?>(null)
+
+    suspend fun loadGrass(api: FocusApi) {
+        grassLoading = true
+        when (val r = api.grassStats(GRASS_WEEKS)) {
+            is ApiResult.Success -> { grass = r.data; grassError = null }
+            is ApiResult.Failure -> grassError = r.error
+        }
+        grassLoading = false
+    }
+
+    /** 잔디 칸을 누름 → 그 날짜가 있는 달로 달력을 옮기고 그날을 선택 */
+    suspend fun jumpTo(api: FocusApi, date: String) {
+        val target = YearMonth.of(date)
+        if (target == month && monthly != null) {
+            select(api, date)
+            return
+        }
+        month = target
+        monthly = null
+        selected = date
+        daySessions = emptyList()
+        note = null; noteLoaded = false
+        load(api)                       // 달 집계를 받은 뒤 선택한 날의 세션 · 메모도 불러온다
+    }
 
     suspend fun load(api: FocusApi) {
         loading = true
@@ -155,11 +189,23 @@ fun CalendarScreen(
 ) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(state) { if (state.monthly == null) state.load(api) }
+    LaunchedEffect(state) { if (state.grass == null) state.loadGrass(api) }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        item {
+            GrassCard(
+                stats = state.grass,
+                loading = state.grassLoading,
+                error = state.grassError?.message,
+                today = state.today,
+                selected = state.selected,
+                onSelect = { date -> scope.launch { state.jumpTo(api, date) } },
+                onRetry = { scope.launch { state.loadGrass(api) } },
+            )
+        }
         state.error?.let { err ->
             item { ErrorCard(err.message, onRetry = { scope.launch { state.load(api) } }) }
         }

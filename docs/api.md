@@ -15,6 +15,7 @@ Base: `https://pyr.pythonanywhere.com` · 인증: `Authorization: Token <token>`
 | GET/PUT | `/api/status/` | Edge 실시간 상태 보고(PUT, 5초) · 조회(GET, 15초 무보고 → OFFLINE) ✅ | owner |
 | GET | `/api/stats/weekly/?week=` | 요일별 집계 + 시간대 히스토그램 | owner |
 | GET | `/api/stats/monthly/?month=` | 날짜별 focus_sec (달력 히트맵용) + 뱃지 | owner |
+| GET | `/api/stats/grass/?weeks=` | 스터디 잔디: 최근 N주(기본 26, 최대 53) 날짜별 focus_sec · 공부한 날 · 연속 공부 일수 (cache 60s) ✅ | owner |
 | GET/PUT | `/api/goal/` | 일일 목표 · 오늘 달성률 `{goal_sec, focus_sec, rate, achieved, streak}` ✅ | owner |
 | GET | `/api/badges/` | 뱃지 3종 (받은 것 · 아직) + 연속 달성 일수 ✅ | owner |
 | GET/POST/PUT | `/api/notes/?date=` | 날짜별 오늘의 메모 (content, image, tags) ✅ | owner |
@@ -103,10 +104,30 @@ Content-Type: application/json
 ```
 형식이 `YYYY-MM` 이 아니면 400 `{"month": ["YYYY-MM 형식이어야 합니다."]}`
 
-### 집계 캐시 (일 · 월 공통)
+### `GET /api/stats/grass/?weeks=26` — 스터디 잔디 (GitHub 잔디 모양)
+본인 데이터만 (토큰 필수, 없으면 401). `weeks` 생략 시 **26**, 1~53 정수.
+기간 = (weeks-1)주 전 **일요일** ~ **오늘** (Asia/Seoul). `days` 는 일요일부터 하루씩 이어지므로 7개씩 끊으면 열(주) 하나, 마지막 열은 오늘까지.
+날짜 기준 · 순공 계산은 월 집계와 같다 (세션 `started_at`, `focus_sec` 합).
+```json
+200 OK
+{"weeks": 26, "start": "2026-06-07", "end": "2026-12-04",
+ "days": [{"date": "2026-06-07", "focus_sec": 0.0, "level": 0},
+          {"date": "2026-06-08", "focus_sec": 7800.0, "level": 3},
+          "… 오늘(2026-12-04)까지 181일"],
+ "total_focus_sec": 597600.0, "active_days": 90, "streak_days": 11, "max_focus_sec": 16000.0,
+ "level_bounds_sec": [3600, 7200, 14400]}
+```
+- `level` (칸 색 4단계, 달력 히트맵과 같은 기준): 1초 미만 0 · 1시간 미만 1 · 2시간 미만 2 · 4시간 미만 3 · 그 이상 4
+- `active_days` = 기간 안에서 순공 1초 이상인 날 수
+- `streak_days` = 오늘까지 이어진 연속 공부 일수. **오늘 기록이 아직 없으면 어제까지** 센다 (아침에 0 으로 끊기지 않게). 기간 시작보다 길면 그 이전도 이어서 센다
+- `weeks` 가 정수가 아니거나 1~53 밖이면 400 `{"weeks": "1~53 사이의 정수여야 합니다."}`
+- 웹 대시보드(`/`) 맨 위 잔디 카드도 같은 계산(`stats.grass_summary`)을 서버에서 그린다
+
+### 집계 캐시 (일 · 월 · 잔디 공통)
 - 결과를 **60초** 캐시 (LocMemCache). 응답 헤더 `X-Cache: HIT` (캐시) / `MISS` (새로 계산)
 - 캐시 키는 사용자별 → 다른 사용자 값이 섞이지 않음
-- 세션이 생성 · 수정 · 삭제되면(API · admin 모두) **그 사용자의** 일/월 캐시만 즉시 무효화 → 방금 끝난 세션이 바로 반영
+- 세션이 생성 · 수정 · 삭제되면(API · admin 모두) **그 사용자의** 일/월/잔디 캐시만 즉시 무효화 → 방금 끝난 세션이 바로 반영
+- 잔디 키에는 오늘 날짜가 들어가 자정이 지나면 새로 계산된다 (`grass:{weeks}:{오늘}`)
 
 ### curl 예시
 ```bash

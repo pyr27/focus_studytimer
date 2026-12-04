@@ -156,6 +156,44 @@ fun parseMonthlyStats(json: String): MonthlyStats {
 suspend fun FocusApi.monthlyStats(month: String): ApiResult<MonthlyStats> =
     get("/api/stats/monthly/?month=$month", ::parseMonthlyStats)
 
+/** 스터디 잔디 하루 */
+data class GrassDay(val date: String, val focusSec: Double)
+
+/**
+ * GET /api/stats/grass/?weeks=26 — 첫 주 일요일(start) ~ 오늘(end) 날짜별 순공.
+ * days 는 일요일부터 이어지므로 7개씩 끊으면 열(주) 하나 (마지막 열은 오늘까지).
+ */
+data class GrassStats(
+    val weeks: Int,
+    val start: String,
+    val end: String,
+    val days: List<GrassDay>,
+    val totalFocusSec: Double,
+    val activeDays: Int,
+    val streakDays: Int,
+)
+
+fun parseGrassStats(json: String): GrassStats {
+    val o = JSONObject(json)
+    val arr = o.optJSONArray("days") ?: JSONArray()
+    val days = (0 until arr.length()).map { i ->
+        val d = arr.getJSONObject(i)
+        GrassDay(d.getString("date"), d.optDouble("focus_sec", 0.0))
+    }
+    return GrassStats(
+        weeks = o.optInt("weeks", (days.size + 6) / 7),
+        start = o.optString("start", days.firstOrNull()?.date ?: ""),
+        end = o.optString("end", days.lastOrNull()?.date ?: ""),
+        days = days,
+        totalFocusSec = o.optDouble("total_focus_sec", days.sumOf { it.focusSec }),
+        activeDays = o.optInt("active_days", days.count { it.focusSec >= 1 }),
+        streakDays = o.optInt("streak_days", 0),
+    )
+}
+
+suspend fun FocusApi.grassStats(weeks: Int = 26): ApiResult<GrassStats> =
+    get("/api/stats/grass/?weeks=$weeks", ::parseGrassStats)
+
 /** 그날(Asia/Seoul, 세션 시작 기준) 내 세션. 서버는 최신순 → 화면은 시간순으로 뒤집어 쓴다. */
 suspend fun FocusApi.sessionsOn(date: String): ApiResult<List<StudySession>> =
     get("/api/sessions/?date=$date") { parseSessions(it).sortedBy { s -> s.startedAt } }
