@@ -16,7 +16,6 @@
           UPLOAD_POSTS(0) — 1 일 때만 캡처 사진을 게시글로 올림 (기본은 사진 미전송, 사진은 큐에 넣지 않음)
           QUEUE_DB(Edge_System/queue.sqlite3) · RETRY_BASE_SEC(2) · RETRY_MAX_SEC(300) — 오프라인 큐
 """
-import atexit
 import os
 import queue
 import threading
@@ -70,7 +69,8 @@ class ApiClient:
             self._queue = queue.Queue()
             self._thread = threading.Thread(target=self._worker, name='api-client', daemon=True)
             self._thread.start()
-            atexit.register(self.close)
+            # atexit 에 맡기지 않는다: 종료 순서(세션 닫기 → 큐 저장 → 전송 시도 → 큐 닫기)는
+            # 호출하는 쪽(presence.shutdown · 상주 실행기)이 정하고 마지막에 close() 를 직접 부른다
         if self.token:
             print(f'[API] 저장된 로그인(토큰)으로 인증: {self.username} @ {self.host}')
         elif login:
@@ -146,18 +146,33 @@ class ApiClient:
     # ------------------------------------------------------------------ 오프라인 큐 (E4)
     def enqueue(self, key, method, path, what, body):
         """큐에 저장(같은 key 는 1번만)하고 전송 스레드에 보내기를 맡긴다."""
+        if self._closed:          # 종료 순서가 어긋나도 닫힌 DB 는 건드리지 않는다 (12/3 ProgrammingError)
+            self._late_put(key, method, path, what, body)
+            return
         if self.outbox.put(key, method, path, what, body):
             self._dirty = True
         self.submit(self.flush)
 
-    def flush(self, now=None):
-        """큐 앞에서부터 순서대로 보낸다. 재전송 대기 시각 전이면 아무것도 안 함. 보낸 건수를 돌려준다.
+    def _late_put(self, key, method, path, what, body):
+        """close() 뒤에 들어온 항목: 새 연결로 큐 파일에만 저장 (다음 실행 때 전송). 메모리 큐면 저장할 곳이 없다."""
+        if self.outbox.path == ':memory:':
+            warn(f'{what}: 클라이언트가 이미 닫혀 저장하지 못함 (메모리 큐)')
+            return
+        late = OfflineQueue(self.outbox.path)
+        try:
+            late.put(key, method, path, what, body)
+        finally:
+            late.close()
+        warn(f'{what}: 클라이언트가 닫힌 뒤 들어와 {self.outbox.path} 에 보관 → 다음 실행 때 전송')
+
+    def flush(self, now=None, force=False):
+        """큐 앞에서부터 순서대로 보낸다. 재전송 대기 시각 전이면 아무것도 안 함 (force=True 면 대기 무시). 보낸 건수를 돌려준다.
         네트워크 · 5xx 실패면 거기서 멈추고 백오프 (뒤 항목도 어차피 실패하고, 이벤트 → 세션 순서를 지키려고)."""
         if self._closed or not self._dirty:
             return 0
         now = time.monotonic() if now is None else now
         q = self.outbox
-        if not q.due(now):
+        if not force and not q.due(now):
             return 0
         retried = q.failures > 0
         if retried and not self.token and not self._rejected:
@@ -212,11 +227,14 @@ class ApiClient:
                 self._queue.task_done()
 
     def close(self, timeout=5.0):
-        """남은 전송을 최대 timeout 초 기다린 뒤 스레드 종료. 못 보낸 세션 · 이벤트는 큐 파일에 남아 다음 실행 때 전송."""
+        """종료 마지막 단계: 남은 항목을 한 번 더 보내 보고(재전송 대기 무시) 최대 timeout 초 기다린 뒤 스레드 종료 → 큐 닫기.
+        못 보낸 세션 · 이벤트는 큐 파일에 남아 다음 실행 때 전송. 두 번 불러도 안전."""
         if self._closed:
             return
         worker_alive = False
         if self._queue is not None and self._thread.is_alive():
+            if self._dirty:
+                self.submit(self.flush, force=True)   # 종료 직전 전송 시도 (백오프 중이어도)
             deadline = time.monotonic() + timeout
             while self._queue.unfinished_tasks and time.monotonic() < deadline:
                 time.sleep(0.05)

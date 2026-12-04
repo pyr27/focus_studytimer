@@ -39,6 +39,7 @@ DEFAULT_HOST = 'https://pyr.pythonanywhere.com'
 CONFIG_KEYS = ('host', 'username')  # 파일에 저장하는 값은 이 둘뿐 (비밀번호 · 토큰 저장 안 함)
 REQUIRED_MODULES = {'requests': 'requests', 'cv2': 'opencv-contrib-python', 'torch': 'torch'}
 POLL_SEC = 2.0                      # 대기 중 제어값 확인 간격 (예전 5초)
+HEARTBEAT_SEC = 600                 # 대기 · 측정 중에도 10분마다 '살아 있음' 한 줄 (언제 꺼졌는지 알 수 있게, 12/4)
 RETRY_AFTER_ERROR_SEC = 10          # 카메라를 못 열었을 때 다시 시도하기 전 대기
 START_WAIT_SEC = 15                 # 더블클릭 후 백그라운드가 떴는지 확인하는 시간
 
@@ -321,7 +322,8 @@ class Resident:
 
     def __init__(self, session, engine, client, source=0, run_fn=run_child, control_fn=get_control,
                  status_fn=put_status, stop_event=None, wall=time.time, faces_dir=FACES_DIR, out=print,
-                 on_unauthorized=None, state_fn=None, poll_sec=POLL_SEC, stop_file=None):
+                 on_unauthorized=None, state_fn=None, poll_sec=POLL_SEC, stop_file=None, heartbeat_sec=HEARTBEAT_SEC,
+                 activity_fn=None, clock=time.monotonic):
         self.s, self.engine, self.client, self.source = session, engine, client, source
         self.run_fn, self.control_fn, self.status_fn = run_fn, control_fn, status_fn
         self.stop_event = stop_event or threading.Event()
@@ -334,6 +336,19 @@ class Resident:
         self.face_failed = False                        # 얼굴 등록 실패 → 측정이 꺼졌다 다시 켜질 때까지 재시도 안 함
         self.measurements = 0
         self.last_timer = None
+        self.heartbeat_sec, self.clock = heartbeat_sec, clock
+        self.activity_fn = activity_fn or (lambda: None)   # 상태 파일 last_activity 갱신 (--status 에 표시)
+        self._beat_at = clock()
+
+    def heartbeat(self, line):
+        """heartbeat_sec 마다 한 줄 + 마지막 활동 시각 갱신. 로그가 어디서 끊겼는지로 꺼진 시각을 10분 안으로 좁힌다."""
+        now = self.clock()
+        if now - self._beat_at < self.heartbeat_sec:
+            return False
+        self._beat_at = now
+        self.out(f'{line} (pid {os.getpid()})')
+        self.activity_fn()
+        return True
 
     def intro(self):
         self.out('-' * 56)
@@ -357,6 +372,7 @@ class Resident:
         """제어값 1번 확인 → 'idle' | 'measured' | 'offline' | 'relogin' | 'stop'."""
         if self.stopping():
             return 'stop'
+        self.heartbeat('[대기] 서버 연결 안 됨 · 다시 시도하는 중' if self.offline else '[대기] 대기 중 (카메라 꺼짐)')
         enabled, status, changed_at = (tuple(self.control_fn(self.s.host, self.s.token)) + (None,))[:3]
         if status == UNAUTHORIZED:
             return self.handle_unauthorized()
@@ -398,8 +414,14 @@ class Resident:
         def on_status(timer):
             self.last_timer = timer
             self.state_fn('measuring', last_start=timer.line(), last_start_sec=round(timer.total, 1))
-        result = self.engine.measure(self.client, self.s.username, self.stop_event, detect_sec=detect_sec,
-                                     on_status=on_status)
+        done = threading.Event()
+        watcher = threading.Thread(target=self._watch_stop, args=(done,), name='stop-watch', daemon=True)
+        watcher.start()
+        try:
+            result = self.engine.measure(self.client, self.s.username, self.stop_event, detect_sec=detect_sec,
+                                         on_status=on_status)
+        finally:
+            done.set()
         self.measurements += 1
         if result == 'stop':
             self.stop_event.set()
@@ -412,6 +434,13 @@ class Resident:
             self.out('[대기] 측정이 끝나 카메라를 껐어요. 다시 대기 중이에요.\n')
         self.status_fn(self.s.host, self.s.token, idle_status(self.engine.hint))
         return 'measured'
+
+    def _watch_stop(self, done, interval=0.5):
+        """측정 중에도 끄기 요청(--stop · --logout 의 정지 파일)을 본다 → stop_event 를 세워 측정 루프가 세션을 닫고 끝나게.
+        예전엔 측정 루프가 정지 파일을 보지 않아 20초 뒤 강제 종료되며 진행 중 세션을 잃었다."""
+        while not done.is_set() and not self.stopping():
+            self.heartbeat('[측정] 측정 중 (카메라 켜짐)')
+            done.wait(interval)
 
     def handle_unauthorized(self):
         self.out('[대기] 서버가 저장된 로그인을 거부했어요 (만료).')
@@ -473,7 +502,8 @@ def run_resident(session, args, out, store, config_path, stop_file, interactive,
 
     resident = Resident(session, engine, client, args.source, run_fn=run_fn, control_fn=control_fn,
                         status_fn=status_fn, faces_dir=faces_dir, out=out, on_unauthorized=again,
-                        state_fn=state, stop_file=stop_file)
+                        state_fn=state, stop_file=stop_file,
+                        activity_fn=lambda: background.note_activity(state_file))
     state('idle')
     try:
         code = resident.run(max_steps)
@@ -524,7 +554,8 @@ def main(argv=None, input_fn=input, getpass_fn=getpass.getpass, token_fn=obtain_
         out('자동 실행을 해제했어요.' if autostart.remove(startup_folder) else '등록된 자동 실행이 없어요.')
         return 0
     if args.status:
-        out(background.describe(background.running(state_file, alive)))
+        data = background.running(state_file, alive)
+        out(background.describe(data) if data else background.describe_stopped(background.read_state(state_file)))
         out(f"자동 실행: {'켜짐' if autostart.is_installed(startup_folder) else '꺼짐'} · 로그: {background.LOG_FILE}")
         return 0
     if args.stop:
@@ -574,6 +605,8 @@ def main(argv=None, input_fn=input, getpass_fn=getpass.getpass, token_fn=obtain_
         return run_direct(session, args, input_fn, run_fn, faces_dir, out)
     if args.foreground:
         background.clear_stop(stop_file)
+        if out is print:          # 이 창에서 실행해도 launcher.log 에 같이 남긴다 (예전엔 화면에만 → 12/4 22시 기록 없음)
+            background.install_crash_logging(background.redirect_output(console=sys.__stdout__))
         return run_resident(session, args, out, store, config_path, stop_file, True, input_fn, getpass_fn,
                             token_fn, control_fn, status_fn, run_fn, faces_dir, engine, client, max_steps,
                             state_file)
@@ -602,7 +635,7 @@ def background_main(args, out, store, config_path, state_file, stop_file, alive,
                     faces_dir, engine, client, max_steps):
     """창 없는 실행기 본체 (pythonw). 입력을 기다리지 않는다 — 로그인이 없으면 상태를 남기고 끝난다."""
     if out is print:
-        background.redirect_output()
+        background.install_crash_logging(background.redirect_output())
     other = background.running(state_file, alive)
     if other and other.get('pid') != os.getpid():
         out(f"[실행기] 이미 실행 중이에요 (pid {other['pid']}) — 이 실행은 끝냅니다.")

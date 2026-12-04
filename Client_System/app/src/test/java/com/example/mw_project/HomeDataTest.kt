@@ -107,4 +107,16 @@ class LiveStatusTest {
         org.junit.Assert.assertTrue(status("PRESENT").inSession)
         org.junit.Assert.assertEquals("01:10:10", Format.hms(4210.9))
     }
+
+    @Test
+    fun edgeOffWarning_onlyWhenMeasuringOnAndEdgeOffline() {
+        val off = status("OFFLINE", online = false, measuring = false)
+        org.junit.Assert.assertEquals(Format.EDGE_OFF_WARNING, Format.edgeOffWarning(true, off))      // 방금 켬
+        org.junit.Assert.assertNull(Format.edgeOffWarning(false, off))                                 // 측정 꺼짐
+        org.junit.Assert.assertNull(Format.edgeOffWarning(true, status("IDLE", measuring = false)))   // Edge 대기 중 (온라인)
+        org.junit.Assert.assertNull(Format.edgeOffWarning(true, null))                                 // 아직 상태 모름
+        org.junit.Assert.assertEquals(Format.EDGE_OFF_WARNING, Format.edgeOffWarning(null, off))      // 토글 값 전 → 서버 enabled
+        org.junit.Assert.assertNull(Format.edgeOffWarning(null, status("OFFLINE", online = false, enabled = false)))
+        org.junit.Assert.assertTrue(Format.EDGE_OFF_WARNING.contains("start_focus.bat"))
+    }
 }

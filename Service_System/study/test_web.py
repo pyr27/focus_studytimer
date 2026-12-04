@@ -100,6 +100,23 @@ class DashboardControlTest(TestCase):
         self.assertFalse(MeasureState.objects.get(user=self.me).enabled)
         self.assertIn('카메라 측정 OFF', self.client.get('/dashboard/').content.decode())
 
+    def test_warns_when_measuring_on_but_edge_offline(self):
+        from .models import MeasureState
+        warn = 'Edge 가 꺼져 있어 측정되지 않아요. PC 에서 start_focus.bat 을 실행하세요'
+        self.client.force_login(self.me)
+        html = self.client.get('/dashboard/').content.decode()
+        self.assertIn('id="edge-off" role="alert" hidden', html)                 # 측정 OFF → 숨김
+        self.client.post('/dashboard/control/', {'enabled': '1'})                # Edge 보고 없음 = OFFLINE
+        html = self.client.get('/dashboard/').content.decode()
+        self.assertIn(f'id="edge-off" role="alert">⚠ {warn}', html)              # 켜자마자 보임
+        m = MeasureState.objects.get(user=self.me)
+        m.reported_at, m.state = timezone.now(), 'IDLE'                         # Edge 가 보고 중 (온라인)
+        m.save()
+        self.assertIn('id="edge-off" role="alert" hidden', self.client.get('/dashboard/').content.decode())
+        m.reported_at = timezone.now() - timedelta(seconds=16)                   # 15초 넘게 보고 없음
+        m.save()
+        self.assertIn(f'role="alert">⚠ {warn}', self.client.get('/dashboard/').content.decode())
+
     def test_dashboard_embeds_live_status_and_session_auth_can_read_status_api(self):
         self.client.force_login(self.me)
         res = self.client.get('/dashboard/')
