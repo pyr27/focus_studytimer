@@ -5,12 +5,19 @@
 - 실행 상태: logs/launcher.state.json {pid, state, since, username, host, ...} — 토큰 · 비밀번호는 넣지 않는다
 - 끄기: logs/launcher.stop 파일을 만들면 실행기가 진행 중 세션을 저장 · 카메라를 놓고 스스로 끝난다 (start_focus.bat --stop)
   STOP_WAIT_SEC 안에 안 끝날 때만 강제 종료
+- 비정상 종료 추적 (12/4 로그 없이 사라진 문제): faulthandler(파이썬 밖 크래시) · 처리 안 된 예외(메인 · 스레드)를
+  launcher.log 에 남기고, 정상적으로 끝나면 '[실행기] 프로세스 종료' 한 줄을 남긴다 → 이 줄 없이 로그가 끊기면
+  밖에서 강제로 꺼진 것 (작업 관리자 · 로그오프 · 전원). 상태 파일에는 마지막 활동 시각(last_activity)을 남긴다
 """
+import atexit
+import faulthandler
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
+import traceback
 from pathlib import Path
 
 EDGE_DIR = Path(__file__).resolve().parent
@@ -27,10 +34,11 @@ STATE_LABELS = {'starting': '시작하는 중', 'idle': '대기 중 (카메라 �
 
 # ---------------------------------------------------------------------- 로그
 class _Tee:
-    """백그라운드(pythonw)에서는 콘솔이 없으므로 print 를 로그 파일로. 줄마다 시각을 붙인다."""
+    """백그라운드(pythonw)에서는 콘솔이 없으므로 print 를 로그 파일로. 줄마다 시각을 붙인다.
+    console 이 있으면(--foreground) 화면에도 그대로 쓴다."""
 
-    def __init__(self, f):
-        self.f, self._bol = f, True
+    def __init__(self, f, console=None):
+        self.f, self.console, self._bol = f, console, True
 
     def write(self, text):
         for part in text.splitlines(keepends=True):
@@ -39,6 +47,12 @@ class _Tee:
             self.f.write(part)
             self._bol = part.endswith('\n')
         self.f.flush()
+        if self.console is not None:
+            try:
+                self.console.write(text)
+                self.console.flush()
+            except (OSError, ValueError):   # 콘솔 창이 닫혀도 로그 파일은 계속
+                self.console = None
         return len(text)
 
     def flush(self):
@@ -48,23 +62,68 @@ class _Tee:
         return False
 
 
-def redirect_output(log_file=LOG_FILE, max_bytes=LOG_MAX_BYTES):
-    """stdout · stderr → 로그 파일 (크면 하나 돌려 놓고 새로)."""
+def redirect_output(log_file=LOG_FILE, max_bytes=LOG_MAX_BYTES, console=None):
+    """stdout · stderr → 로그 파일 (크면 하나 돌려 놓고 새로). console 을 주면 화면에도 (--foreground)."""
     log_file = Path(log_file)
     log_file.parent.mkdir(parents=True, exist_ok=True)
     if log_file.exists() and log_file.stat().st_size > max_bytes:
         log_file.replace(log_file.with_name(log_file.name + '.1'))
     f = open(log_file, 'a', encoding='utf-8', buffering=1)
-    sys.stdout = sys.stderr = _Tee(f)
+    sys.stdout = sys.stderr = _Tee(f, console)
     return f
+
+
+_crash_log = None   # faulthandler 가 쓰는 파일 — 프로세스가 끝날 때까지 열어 둔다
+
+
+def install_crash_logging(log_f, out=None):
+    """비정상 종료 원인을 로그에 남긴다.
+    - faulthandler: 파이썬 밖 크래시(접근 위반 등 · torch/OpenCV 네이티브 코드)의 스택을 log_f 에 직접
+    - sys.excepthook · threading.excepthook: 처리 안 된 예외 (메인 · 백그라운드 스레드) 를 traceback 과 함께
+    - 정상 종료(예외로 끝난 경우 포함)면 '[실행기] 프로세스 종료' — 이 줄 없이 끊기면 밖에서 강제로 꺼진 것"""
+    global _crash_log
+    out = out or (lambda msg: print(msg, flush=True))
+    _crash_log = log_f
+    faulthandler.enable(file=log_f, all_threads=True)
+    pid = os.getpid()
+
+    def on_exception(exc_type, exc, tb):
+        out(f'[실행기] 처리되지 않은 예외로 종료 (pid {pid}): {exc_type.__name__}: {exc}\n'
+            + ''.join(traceback.format_exception(exc_type, exc, tb)).rstrip())
+
+    def on_thread_exception(args):
+        if args.exc_type is SystemExit:
+            return
+        name = args.thread.name if args.thread else '?'
+        out(f'[실행기] 스레드 {name} 에서 처리되지 않은 예외: {args.exc_type.__name__}: {args.exc_value}\n'
+            + ''.join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)).rstrip())
+
+    sys.excepthook = on_exception
+    threading.excepthook = on_thread_exception
+    atexit.register(lambda: out(f'[실행기] 프로세스 종료 (pid {pid})'))
+    out(f'[실행기] 비정상 종료 기록 켜짐 (faulthandler · 예외 훅, pid {pid})')
 
 
 # ---------------------------------------------------------------------- 실행 상태
 def write_state(state, state_file=STATE_FILE, **extra):
-    data = dict(read_state(state_file) or {}, pid=os.getpid(), state=state, since=time.strftime('%Y-%m-%d %H:%M:%S'))
+    now = time.strftime('%Y-%m-%d %H:%M:%S')
+    data = dict(read_state(state_file) or {}, pid=os.getpid(), state=state, since=now, last_activity=now)
     data.update({k: v for k, v in extra.items() if k not in ('token', 'password')})
     state_file = Path(state_file)
     state_file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = state_file.with_suffix('.tmp')
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+    tmp.replace(state_file)
+    return data
+
+
+def note_activity(state_file=STATE_FILE):
+    """살아 있다는 표시: 상태 파일의 last_activity 만 지금으로 (이 프로세스가 쓴 상태일 때만). 대기 중 10분마다."""
+    data = read_state(state_file)
+    if not data or data.get('pid') != os.getpid():
+        return None
+    data['last_activity'] = time.strftime('%Y-%m-%d %H:%M:%S')
+    state_file = Path(state_file)
     tmp = state_file.with_suffix('.tmp')
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
     tmp.replace(state_file)
@@ -120,7 +179,20 @@ def describe(data):
     who = f" · {data['username']} @ {data['host']}" if data.get('username') else ''
     extra = f" · 모델 준비 {data['model_load_sec']:.1f}s" if isinstance(data.get('model_load_sec'), (int, float)) else ''
     hint = f"\n  안내: {data['hint']}" if data.get('hint') else ''
-    return f"실행 중 — {label} (pid {data['pid']}, {data.get('since', '')} 부터){who}{extra}{hint}"
+    seen = f"\n  마지막 활동: {data['last_activity']}" if data.get('last_activity') else ''
+    return f"실행 중 — {label} (pid {data['pid']}, {data.get('since', '')} 부터){who}{extra}{seen}{hint}"
+
+
+def describe_stopped(data):
+    """실행 중이 아닐 때 --status: 마지막 기록. 'stopped' 가 아닌데 프로세스가 없으면 비정상 종료로 본다."""
+    if not data:
+        return '실행 중이 아니에요.'
+    last = data.get('last_activity') or data.get('since', '?')
+    if data.get('state') == 'stopped':
+        return f"실행 중이 아니에요. (마지막 종료 {data.get('since', '?')} · 마지막 활동 {last})"
+    label = STATE_LABELS.get(data.get('state'), data.get('state'))
+    return (f"실행 중이 아니에요. 마지막 기록은 '{label}' (pid {data.get('pid')}, 마지막 활동 {last}) — "
+            f"정상 종료 기록이 없어 비정상 종료로 보여요. 로그: {LOG_FILE}")
 
 
 # ---------------------------------------------------------------------- 시작 · 끄기
