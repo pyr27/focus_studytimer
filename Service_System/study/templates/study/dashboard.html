@@ -65,10 +65,21 @@
     .ring.done b{color:var(--green)}
     .goalform{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:12px;font-size:13px}
     .goalform select{border:1.5px solid var(--track);border-radius:10px;padding:5px 8px;font-family:inherit;font-size:13px;background:#fff}
+    /* 뱃지는 세로로 한 줄씩 (아이콘 · 이름 · 설명 · 획득일) — 옆 착석 시간 구성 카드와 나란히 */
     .badges{list-style:none;display:grid;gap:10px;grid-template-columns:1fr;margin-top:6px}
-    @media (min-width:760px){.badges{grid-template-columns:repeat(3,1fr)}}
     .badge{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--track);color:var(--mute)}
     .badge b{display:block;font-size:14px}.badge small{display:block;font-size:12px}
+    .badge .txt{flex:1;min-width:0}
+    .badge .when{flex:none;font-size:12px;font-weight:700;text-align:right;white-space:nowrap}
+    .badge.on .when{color:#B7791F}
+    /* 착석 시간 구성: 뱃지 카드와 같은 높이 — 막대 · 글자 · 간격을 키우고 항목을 세로로 고르게 배치 */
+    .seat{display:flex;flex-direction:column}
+    .seat .bar{height:16px;border-radius:8px;margin:10px 0 6px}
+    .seat .stats{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:6px}
+    .seat .stat{font-size:16px;padding:8px 0;border-bottom:1px dashed var(--track)}
+    .seat .stat:last-child{border-bottom:0}
+    .seat .stat i{width:12px;height:12px;border-radius:3px}
+    .seat .stat b{font-size:18px}
     .badge .medal{font-size:22px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#fff;flex:none}
     .badge.on{background:#FFF4DB;color:var(--ink)}.badge.on .medal{background:#FFB020;color:#fff}
     .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -205,28 +216,30 @@
       <div class="gtip" id="gtip" role="tooltip"></div>
     </section>
 
-    <section class="card span2">
+    <section class="card">
       <div class="row"><h3>뱃지</h3>{% if badge_info.streak %}<span class="pill g">{{ badge_info.streak }}일 연속 목표 달성 중</span>{% endif %}</div>
       <ul class="badges">
         {% for b in badge_info.badges %}
         <li class="badge{% if b.earned %} on{% endif %}" title="{{ b.description }}">
           <span class="medal" aria-hidden="true">{% if b.earned %}★{% else %}☆{% endif %}</span>
-          <span><b>{{ b.name }}</b><small>{% if b.earned %}{{ b.earned_at|date:"n월 j일" }} 획득{% else %}{{ b.description }}{% endif %}</small></span>
-          <span class="sr-only">{% if b.earned %}획득{% else %}아직{% endif %}</span>
+          <span class="txt"><b>{{ b.name }}</b><small>{{ b.description }}</small></span>
+          <span class="when">{% if b.earned %}{{ b.earned_at|date:"n월 j일" }} 획득{% else %}아직{% endif %}</span>
         </li>
         {% endfor %}
       </ul>
     </section>
 
-    <section class="card">
+    <section class="card seat">
       <div class="row"><h3>착석 시간 구성</h3>
         <span class="pill b">집중도 {% if summary.sessions %}{{ focus_pct }}%{% else %}–{% endif %}</span></div>
       <div class="bar" role="img" aria-label="순공 {{ bar_focus }}%, 딴짓 {{ bar_distracted }}%">
         <div class="f" style="width:{{ bar_focus }}%"></div><div class="d" style="width:{{ bar_distracted }}%"></div>
       </div>
+      <div class="stats">
       <div class="stat"><i style="background:var(--ink)"></i><span>착석 시간</span><b>{{ summary.present_sec|duration }}</b></div>
       <div class="stat"><i style="background:var(--orange)"></i><span>딴짓 시간</span><b style="color:var(--orange)">{{ summary.distracted_sec|duration }}</b></div>
       <div class="stat"><i style="background:var(--navy)"></i><span>순공부시간</span><b style="color:var(--navy)">{{ summary.focus_sec|duration }}</b></div>
+      </div>
       <p class="note">딴짓 = 휴대폰 사용 감지 기준 · 집중도 = 순공 ÷ 착석</p>
     </section>
 
