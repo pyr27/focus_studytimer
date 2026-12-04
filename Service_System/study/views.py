@@ -16,7 +16,8 @@ from .serializers import (ControlSerializer, FocusEventSerializer, StatusReportS
                           StudySessionSerializer)
 from . import goals
 from .ranking import PERIODS, ranking
-from .stats import cached_stats, daily_summary, live_status, monthly_summary, parse_month, set_enabled
+from .stats import (cached_stats, daily_summary, grass_summary, live_status, monthly_summary, parse_month, parse_weeks,
+                    set_enabled)
 
 # Token 이 첫 번째여야 비인증 응답이 403 이 아닌 401 (WWW-Authenticate: Token)
 AUTH = [TokenAuthentication, SessionAuthentication]
@@ -157,6 +158,22 @@ def monthly_stats(request):
     except ValueError:
         raise ValidationError({'month': 'YYYY-MM 형식이어야 합니다.'})
     data, hit = cached_stats(request.user, f'monthly:{first:%Y-%m}', lambda: monthly_summary(request.user, first))
+    return Response(data, headers={'X-Cache': hit})
+
+
+@api_view(['GET'])
+@authentication_classes(AUTH)
+@permission_classes([IsAuthenticated])
+def grass_stats(request):
+    """?weeks=N (기본 26, 1~53) 스터디 잔디 — 최근 N주 날짜별 focus_sec. 본인 것만, 60초 캐시 (X-Cache),
+    세션 생성 · 수정 · 삭제 시 그 사용자 캐시 무효화 (일 · 월 집계와 같은 세대 번호). 키에 오늘 날짜 → 자정이 지나면 새로 계산."""
+    try:
+        weeks = parse_weeks(request.query_params.get('weeks'))
+    except ValueError:
+        raise ValidationError({'weeks': '1~53 사이의 정수여야 합니다.'})
+    today = timezone.localdate()
+    data, hit = cached_stats(request.user, f'grass:{weeks}:{today.isoformat()}',
+                             lambda: grass_summary(request.user, weeks, today))
     return Response(data, headers={'X-Cache': hit})
 
 

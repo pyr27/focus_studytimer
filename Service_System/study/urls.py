@@ -11,6 +11,7 @@ router.register('notes', views.StudyNoteViewSet, basename='note')  # 공부 기�
 urlpatterns = [
     path('stats/daily/', views.daily_stats, name='stats-daily'),
     path('stats/monthly/', views.monthly_stats, name='stats-monthly'),
+    path('stats/grass/', views.grass_stats, name='stats-grass'),
     path('ranking/', views.ranking_view, name='ranking'),  # 친구 랭킹 (#21) ?period=day|week
     path('goal/', views.goal_view, name='goal'),          # 일일 목표 (#20)
     path('badges/', views.badges_view, name='badges'),    # 뱃지 (#20)

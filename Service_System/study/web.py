@@ -12,9 +12,36 @@ from django.views.decorators.http import require_POST
 from . import friends, goals
 from .ranking import PERIODS, ranking
 from .models import StudySession
-from .stats import daily_summary, live_status, set_enabled
+from .stats import GRASS_DEFAULT_WEEKS, daily_summary, grass_summary, live_status, set_enabled
 
 RECENT_LIMIT = 10
+
+
+def ko_duration(sec):
+    """잔디 칸 설명용: '2시간 10분' · '2시간' · '45분' · '0분'."""
+    minutes = int(sec // 60)
+    h, m = divmod(minutes, 60)
+    if h and m:
+        return f'{h}시간 {m}분'
+    return f'{h}시간' if h else f'{m}분'
+
+
+def grass_view(summary):
+    """grass_summary → 템플릿용 열(주) 목록. 열마다 7칸(일~토, 오늘 뒤는 None) · 그 열의 월 표시(1일이 들어 있는 열)."""
+    days = summary['days']
+    columns = []
+    for i in range(0, len(days), 7):
+        cells = []
+        for d in days[i:i + 7]:
+            day = date_cls.fromisoformat(d['date'])
+            cells.append(dict(d, label=f'{day.month}월 {day.day}일 · 순공 {ko_duration(d["focus_sec"])}'))
+        cells += [None] * (7 - len(cells))
+        first = next((date_cls.fromisoformat(c['date']) for c in cells if c and c['date'].endswith('-01')), None)
+        columns.append({'cells': cells, 'month': f'{first.month}월' if first else ''})
+    if columns and not columns[0]['month'] and not any(c['month'] for c in columns[1:3]):
+        start = date_cls.fromisoformat(days[0]['date'])          # 첫 열: 다음 월 표시와 겹치지 않으면 시작 월
+        columns[0]['month'] = f'{start.month}월'
+    return {'columns': columns, 'summary': summary, 'total': ko_duration(summary['total_focus_sec'])}
 
 
 def landing(request):
@@ -56,6 +83,7 @@ def dashboard(request):
         'sessions': sessions,
         'today': today,
         'live': live_status(request.user),
+        'grass': grass_view(grass_summary(request.user, GRASS_DEFAULT_WEEKS, today)),
     })
 
 

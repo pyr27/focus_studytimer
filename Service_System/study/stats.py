@@ -1,4 +1,4 @@
-"""집계 로직 (API /api/stats/daily/ · monthly/ 와 웹 대시보드가 같은 계산을 쓰도록 한 곳에 둔다)."""
+"""집계 로직 (API /api/stats/daily/ · monthly/ · grass/ 와 웹 대시보드가 같은 계산을 쓰도록 한 곳에 둔다)."""
 import calendar
 import time
 from datetime import date as date_cls
@@ -140,3 +140,89 @@ def monthly_summary(user, first_day):
         'max_focus_sec': max(focus),
         'active_days': sum(1 for f in focus if f > 0),
     }
+
+
+# ---------------------------------------------------------------------- 스터디 잔디
+GRASS_DEFAULT_WEEKS = 26
+GRASS_MAX_WEEKS = 53
+GRASS_LEVEL_BOUNDS_SEC = (3600, 7200, 14400)   # 앱 달력 히트맵과 같은 기준: 1h · 2h · 4h (CalendarLogic.LEVEL_BOUNDS_SEC)
+
+
+def grass_level(focus_sec):
+    """0: 공부 안 함 · 1: 1시간 미만 · 2: 1~2시간 · 3: 2~4시간 · 4: 4시간 이상 (1초 미만은 0, 달력과 같음)."""
+    if focus_sec < 1:
+        return 0
+    for level, bound in enumerate(GRASS_LEVEL_BOUNDS_SEC, start=1):
+        if focus_sec < bound:
+            return level
+    return 4
+
+
+def grass_start(today, weeks):
+    """잔디 첫 칸 = (weeks-1) 주 전 그 주의 일요일. 열 = 주(일~토), 마지막 열이 이번 주."""
+    this_sunday = today - timedelta(days=(today.weekday() + 1) % 7)   # weekday(): 월=0 … 일=6
+    return this_sunday - timedelta(weeks=weeks - 1)
+
+
+def _active_dates(user, end):
+    """end 이전(포함) 공부한 날 (그날 순공 합 1초 이상) — 연속 일수가 잔디 구간 앞까지 이어질 때만 쓴다."""
+    rows = (StudySession.objects.filter(user=user, started_at__date__lte=end)
+            .annotate(day=TruncDate('started_at')).values('day').annotate(total=Sum('focus_sec'))
+            .filter(total__gte=1).values_list('day', flat=True))
+    return set(rows)
+
+
+def current_streak(user, today, active, window_start):
+    """오늘까지 연속 공부 일수. 오늘 아직 기록이 없으면 어제까지 센다 (하루가 끝나지 않았으므로 끊긴 것으로 보지 않음).
+    active: 잔디 구간(window_start ~ today)의 공부한 날 — 연속이 구간 앞으로 이어지면 그 앞만 한 번 더 조회."""
+    day = today if today in active else today - timedelta(days=1)
+    streak = 0
+    while day >= window_start and day in active:
+        streak += 1
+        day -= timedelta(days=1)
+    if day < window_start:
+        earlier = _active_dates(user, day)
+        while day in earlier:
+            streak += 1
+            day -= timedelta(days=1)
+    return streak
+
+
+def grass_summary(user, weeks=GRASS_DEFAULT_WEEKS, today=None):
+    """GET /api/stats/grass/ — 최근 weeks 주 날짜별 순공 (서버 시간대, 세션 시작 시각 기준 = 일 · 월 집계와 같음).
+    days 는 첫 주 일요일 ~ 오늘 (이번 주의 남은 날은 없음) → 7개씩 끊으면 열(주) 하나."""
+    today = today or timezone.localdate()
+    start = grass_start(today, weeks)
+    rows = (StudySession.objects
+            .filter(user=user, started_at__date__gte=start, started_at__date__lte=today)
+            .annotate(day=TruncDate('started_at')).values('day').annotate(focus_sec=Sum('focus_sec')))
+    by_day = {r['day']: round(r['focus_sec'] or 0.0, 3) for r in rows}
+    days = []
+    day = start
+    while day <= today:
+        focus = by_day.get(day, 0.0)
+        days.append({'date': day.isoformat(), 'focus_sec': focus, 'level': grass_level(focus)})
+        day += timedelta(days=1)
+    focus = [d['focus_sec'] for d in days]
+    active = {date_cls.fromisoformat(d['date']) for d in days if d['level']}
+    return {
+        'weeks': weeks,
+        'start': start.isoformat(),
+        'end': today.isoformat(),
+        'days': days,
+        'total_focus_sec': round(sum(focus), 3),
+        'active_days': len(active),
+        'streak_days': current_streak(user, today, active, start),
+        'max_focus_sec': max(focus),
+        'level_bounds_sec': list(GRASS_LEVEL_BOUNDS_SEC),
+    }
+
+
+def parse_weeks(raw):
+    """?weeks= (생략 시 26). 1~53 정수가 아니면 ValueError."""
+    if raw in (None, ''):
+        return GRASS_DEFAULT_WEEKS
+    weeks = int(raw)
+    if not 1 <= weeks <= GRASS_MAX_WEEKS:
+        raise ValueError(raw)
+    return weeks
