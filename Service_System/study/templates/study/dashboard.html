@@ -21,7 +21,8 @@
     .btn{display:inline-block;border:1.5px solid var(--navy);color:var(--navy);background:#fff;border-radius:10px;padding:6px 12px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
     .btn.solid{background:var(--navy);color:#fff}
     .wrap{max-width:960px;margin:0 auto;padding:16px;display:grid;gap:14px;grid-template-columns:1fr}
-    @media (min-width:760px){.wrap{grid-template-columns:1fr 1fr}.span2{grid-column:span 2}}
+    /* 900px 이상: 2열 (측정 = 가로 전체 → 오늘 순공 | 스터디 잔디 → 나머지). 미만: 한 줄에 하나씩 */
+    @media (min-width:900px){.wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.span2{grid-column:span 2}}
     .card{background:#fff;border-radius:18px;padding:18px;box-shadow:0 4px 14px rgba(91,91,214,.08)}
     .card h3{font-size:13px;color:var(--mute);font-weight:500;margin-bottom:8px}
     .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -79,18 +80,22 @@
     .tab:hover{background:#EDEDFD;color:var(--navy)}.tab.on{background:#EDEDFD;color:var(--navy)}
     /* 스터디 잔디: 열 = 주, 행 = 요일(일~토). 색은 앱 달력 히트맵과 같음 (ui/theme Heat*, 0 / 1h / 2h / 4h) */
     :root{--h0:#EEF2F8;--h1:#DCFCE7;--h2:#86EFAC;--h3:#22C55E;--h4:#15803D}
-    .grass-card{min-width:0}  /* 그리드 칸이 잔디 폭만큼 늘어나지 않게 → 좁은 화면에서는 카드 안에서 가로 스크롤 */
+    /* --cell: 칸 크기. 옆 카드와 절반씩 나누는 2열(900px 이상)에서는 11px 로 줄여 26주가 한 번에 보이게,
+       그래도 좁으면 카드 안에서 가로 스크롤 (처음엔 오른쪽 끝 = 최근 주) */
+    .grass-card{min-width:0;display:flex;flex-direction:column;--cell:13px}
+    @media (min-width:900px){.grass-card{--cell:11px}}
     .grass{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px}
-    .grass .wd{display:grid;grid-template-rows:14px repeat(7,13px);gap:3px;font-size:10px;color:var(--mute);flex:none;line-height:13px}
-    .grass .cols{display:flex;gap:3px}
-    .grass .col{display:grid;grid-template-rows:14px repeat(7,13px);gap:3px;flex:none}
-    .grass .mo{font-size:10px;color:var(--mute);white-space:nowrap;width:13px;overflow:visible;line-height:14px}
-    .gc{width:13px;height:13px;border-radius:3px;background:var(--h0);display:block}
+    .grass .wd{display:grid;grid-template-rows:14px repeat(7,var(--cell));gap:3px;font-size:10px;color:var(--mute);flex:none;line-height:var(--cell)}
+    .grass .cols{display:flex;gap:3px;padding-right:12px}  /* 끝 여백: 마지막 열 위 월 이름("12월")이 잘리지 않게 */
+    .grass .col{display:grid;grid-template-rows:14px repeat(7,var(--cell));gap:3px;flex:none}
+    .grass .mo{font-size:10px;color:var(--mute);white-space:nowrap;width:var(--cell);overflow:visible;line-height:14px}
+    .gc{width:var(--cell,13px);height:var(--cell,13px);border-radius:3px;background:var(--h0);display:block}
     .gc.l1{background:var(--h1)}.gc.l2{background:var(--h2)}.gc.l3{background:var(--h3)}.gc.l4{background:var(--h4)}
     .gc.today{outline:2px solid #FFB020;outline-offset:1px}
     .gc.blank{background:transparent}
     .gc:not(.blank):hover{outline:2px solid var(--navy);outline-offset:1px}
-    .grass-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+    /* 옆 카드와 높이를 맞출 때 요약 줄은 카드 아래쪽에 붙인다 */
+    .grass-foot{display:flex;justify-content:space-between;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:auto;padding-top:8px;font-size:13px}
     .grass-foot b{color:var(--ink)}
     .legend{display:flex;gap:3px;align-items:center;font-size:11px;color:var(--mute)}
     .legend .gc{display:inline-block}
@@ -127,26 +132,6 @@
 
   <main class="wrap">
     {% for message in messages %}<div class="card span2 flash" role="status">{{ message }}</div>{% endfor %}
-    <section class="card span2 grass-card" aria-labelledby="grass-title">
-      <div class="row"><h3 id="grass-title">스터디 잔디 · 최근 {{ grass.summary.weeks }}주</h3>
-        {% if grass.summary.streak_days %}<span class="pill g">{{ grass.summary.streak_days }}일 연속 공부 중</span>{% endif %}</div>
-      <div class="grass" id="grass">
-        <div class="wd" aria-hidden="true"><span></span><span></span><span>월</span><span></span><span>수</span><span></span><span>금</span><span></span></div>
-        <div class="cols">
-          {% for col in grass.columns %}
-          <div class="col">
-            <span class="mo" aria-hidden="true">{{ col.month }}</span>
-            {% for c in col.cells %}{% if c %}<span class="gc l{{ c.level }}{% if c.date == grass.summary.end %} today{% endif %}" role="img" aria-label="{{ c.label }}" data-tip="{{ c.label }}"></span>{% else %}<span class="gc blank" aria-hidden="true"></span>{% endif %}{% endfor %}
-          </div>
-          {% endfor %}
-        </div>
-      </div>
-      <div class="grass-foot">
-        <span class="muted" id="grass-sum">최근 {{ grass.summary.weeks }}주 총 순공 <b>{{ grass.total }}</b> · 공부한 날 <b>{{ grass.summary.active_days }}일</b> · 연속 공부 <b>{{ grass.summary.streak_days }}일</b></span>
-        <span class="legend" aria-hidden="true">적음 <i class="gc"></i><i class="gc l1"></i><i class="gc l2"></i><i class="gc l3"></i><i class="gc l4"></i> 많음 · 1h / 2h / 4h</span>
-      </div>
-      <div class="gtip" id="gtip" role="tooltip"></div>
-    </section>
     <section class="card span2 measure">
       <div class="row">
         <div>
@@ -197,6 +182,27 @@
         <button class="btn" type="submit">{% if goal.goal_sec %}변경{% else %}정하기{% endif %}</button>
       </form>
       {% endif %}
+    </section>
+
+    <section class="card grass-card" aria-labelledby="grass-title">
+      <div class="row"><h3 id="grass-title">스터디 잔디 · 최근 {{ grass.summary.weeks }}주</h3>
+        {% if grass.summary.streak_days %}<span class="pill g">{{ grass.summary.streak_days }}일 연속 공부 중</span>{% endif %}</div>
+      <div class="grass" id="grass">
+        <div class="wd" aria-hidden="true"><span></span><span></span><span>월</span><span></span><span>수</span><span></span><span>금</span><span></span></div>
+        <div class="cols">
+          {% for col in grass.columns %}
+          <div class="col">
+            <span class="mo" aria-hidden="true">{{ col.month }}</span>
+            {% for c in col.cells %}{% if c %}<span class="gc l{{ c.level }}{% if c.date == grass.summary.end %} today{% endif %}" role="img" aria-label="{{ c.label }}" data-tip="{{ c.label }}"></span>{% else %}<span class="gc blank" aria-hidden="true"></span>{% endif %}{% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="grass-foot">
+        <span class="muted" id="grass-sum">최근 {{ grass.summary.weeks }}주 총 순공 <b>{{ grass.total }}</b> · 공부한 날 <b>{{ grass.summary.active_days }}일</b> · 연속 공부 <b>{{ grass.summary.streak_days }}일</b></span>
+        <span class="legend" aria-hidden="true">적음 <i class="gc"></i><i class="gc l1"></i><i class="gc l2"></i><i class="gc l3"></i><i class="gc l4"></i> 많음 · 1h / 2h / 4h</span>
+      </div>
+      <div class="gtip" id="gtip" role="tooltip"></div>
     </section>
 
     <section class="card span2">
@@ -252,7 +258,9 @@
   (function () {
     var grass = document.getElementById('grass'), tip = document.getElementById('gtip');
     if (!grass) return;
-    grass.scrollLeft = grass.scrollWidth;
+    function toEnd() { grass.scrollLeft = grass.scrollWidth; }
+    toEnd();
+    window.addEventListener('resize', toEnd);  // 1열 ↔ 2열 전환 때도 최근 주가 보이게
     grass.addEventListener('mouseover', function (e) {
       var t = e.target.closest('[data-tip]');
       if (!t) { tip.style.display = 'none'; return; }
