@@ -54,27 +54,27 @@
 | `Edge_System/credentials.py` | `TokenStore` | 16 | 토큰 ↔ Windows 자격 증명 관리자 (keyring 없으면 사용 안 함) |
 | `Edge_System/autostart.py` | `install` | 32 | PC 켤 때 창 없이 자동 실행 등록 (시작프로그램 Focus Edge.vbs) |
 | `Edge_System/api_client.py` | `ApiClient.login` | 83 | 로그인 (토큰만 있으면 401 때 비밀번호 로그인 없이 전송 중지) |
-| `Edge_System/edge_engine.py` | `MeasureEngine` | 102 | 측정 엔진: 모델은 미리, 측정 때 카메라만 |
-| `Edge_System/edge_engine.py` | `MeasureEngine.load` | 118 | torch · YOLO 미리 불러오기 + 워밍업 (대기 중 1번) |
-| `Edge_System/edge_engine.py` | `MeasureEngine.measure` | 148 | 카메라 열기 → detect.py 와 같은 프레임 처리 → 측정 꺼지면 세션 저장 · 카메라 해제 |
-| `Edge_System/edge_engine.py` | `open_camera` | 90 | Windows CAP_DSHOW 로 웹캠 열기 (실패하면 기본 방식) |
-| `Edge_System/edge_engine.py` | `UnknownFaceMonitor` | 25 | 본인을 30초 넘게 못 알아보면 재등록 안내(hint) |
-| `Edge_System/edge_engine.py` | `StepTimer` | 69 | 단계별 시간: 감지 · 모델 · 카메라 열기 · 첫 프레임 |
-| `Edge_System/background.py` | `redirect_output` | 50 | 백그라운드 출력 → logs/launcher.log (시각 붙임) |
-| `Edge_System/background.py` | `stop` | 163 | --stop: 정지 파일 → 정상 종료 대기 → 강제 종료 |
-| `Edge_System/background.py` | `spawn_background` | 133 | 창 없는 실행기 시작 (pythonw, 토큰은 환경변수로만) |
+| `Edge_System/edge_engine.py` | `MeasureEngine` | 103 | 측정 엔진: 모델은 미리, 측정 때 카메라만 |
+| `Edge_System/edge_engine.py` | `MeasureEngine.load` | 119 | torch · YOLO 미리 불러오기 + 워밍업 (대기 중 1번) |
+| `Edge_System/edge_engine.py` | `MeasureEngine.measure` | 149 | 카메라 열기 → detect.py 와 같은 프레임 처리 → 측정 꺼지면 세션 저장 · 카메라 해제 |
+| `Edge_System/edge_engine.py` | `open_camera` | 91 | Windows CAP_DSHOW 로 웹캠 열기 (실패하면 기본 방식) |
+| `Edge_System/edge_engine.py` | `UnknownFaceMonitor` | 26 | 본인을 30초 넘게 못 알아보면 재등록 안내(hint) |
+| `Edge_System/edge_engine.py` | `StepTimer` | 70 | 단계별 시간: 감지 · 모델 · 카메라 열기 · 첫 프레임 |
+| `Edge_System/background.py` | `redirect_output` | 51 | 백그라운드 출력 → logs/launcher.log (시각 붙임) |
+| `Edge_System/background.py` | `stop` | 164 | --stop: 정지 파일 → 정상 종료 대기 → 강제 종료 |
+| `Edge_System/background.py` | `spawn_background` | 134 | 창 없는 실행기 시작 (pythonw, 토큰은 환경변수로만) |
 | `Edge_System/focus_launcher.py` | `background_main` | 601 | 백그라운드 본체: 입력 없이 로그인 · 상주 루프 · 상태 파일 |
 | `Edge_System/focus_launcher.py` | `start_background` | 583 | 더블클릭: 로그인 후 백그라운드를 띄우고 창 닫기 |
 | `Edge_System/focus_launcher.py` | `enroll_main` | 623 | --enroll: 측정 중이 아니면 얼굴 재등록 (기존 샘플에 추가) |
-| `Edge_System/enroll_face.py` | `save_model` | 178 | 얼굴 모델 저장 — --append 면 LBPH update 로 샘플 추가 (.bak 보관) |
+| `Edge_System/enroll_face.py` | `save_model` | 181 | 얼굴 모델 저장 — --append 면 LBPH update 로 샘플 추가 (.bak 보관) |
 | `Edge_System/params.py` | `DEFAULT_FACE_THRESHOLD` | 13 | 얼굴 식별 임계값 기본 70 (11/30 실험부터 검증한 값) |
 | `Edge_System/presence.py` | `OwnerTrack` | 229 | #15 본인 위치 유지 — 얼굴이 안 보여도 직전 본인 위치와 겹치는 person 박스면 재석 |
 | `Edge_System/presence.py` | `OwnerTrack.update` | 251 | 얼굴 → face / 같은 자리 박스 → track / 박스 끊김 · 다른 사람 CONFIRM_FRAMES 연속 → none |
 | `Edge_System/presence.py` | `PresenceDetection.face_persons` | 401 | person 박스마다 Haar 얼굴 → LBPH 판정 (본인 얼굴 / 다른 사람 얼굴) |
 | `Edge_System/params.py` | `owner_track` | 46 | OWNER_TRACK 환경변수 (기본 켜짐, 0 이면 얼굴로만 — 전후 비교용) |
 | `Edge_System/replay_tune.py` | `owner_track_table` | 197 | #15 전후 표: 같은 로그를 OWNER_TRACK 0 · 1 로 재생 (공부→비움 · 비움 감지) |
-| `Edge_System/enroll_face.py` | `StagedCollector` | 53 | #15 자세별 얼굴 등록: 정면 → 좌 → 우 → 숙이기 → 공부 자세, 3초 카운트다운 · 0.5초 간격 · 못 찾으면 다음 단계 |
-| `Edge_System/enroll_face.py` | `STAGES` | 33 | 등록 단계별 안내 문구 · 예시 설명 |
+| `Edge_System/enroll_face.py` | `StagedCollector` | 56 | #15 자세별 얼굴 등록: 정면 → 좌 → 우 → 숙이기 → 공부 자세, 3초 카운트다운 · 0.5초 간격 · 못 찾으면 다음 단계 |
+| `Edge_System/enroll_face.py` | `STAGES` | 34 | 등록 단계별 안내 문구 · 예시 설명 |
 
 ## Service — `Service_System/`
 | 파일 | 심볼 | 줄 | 역할 |
@@ -95,24 +95,24 @@
 | `Service_System/study/models.py` | `FocusEvent` | 66 | 상태 전이 이벤트 |
 | `Service_System/study/models.py` | `note_image_path` | 95 | 공부 기록 사진 경로 (무작위 파일 이름) |
 | `Service_System/study/models.py` | `StudyNote` | 101 | 공부 기록 (사용자 · 날짜당 1개, ML Kit 태그) |
-| `Service_System/study/views.py` | `parse_date` | 25 | `?date=` 파라미터 해석 |
-| `Service_System/study/views.py` | `OwnedViewSet` | 36 | 본인 데이터만 조회 · 생성하는 공통 뷰셋 |
-| `Service_System/study/views.py` | `StudySessionViewSet` | 50 | `/api/sessions/` (`create` 53: client_uuid 중복 시 기존 건 반환) |
-| `Service_System/study/views.py` | `FocusEventViewSet` | 84 | `/api/events/` (`create` 87: 같은 이벤트 재전송 시 기존 건 반환) |
-| `Service_System/study/views.py` | `StudyNoteViewSet` | 108 | `/api/notes/` 공부 기록 CRUD (Token 필수, 본인 것만) |
-| `Service_System/study/views.py` | `daily_stats` | 142 | `GET /api/stats/daily/` (데코레이터 139–141) |
-| `Service_System/study/views.py` | `monthly_stats` | 152 | `GET /api/stats/monthly/` (데코레이터 149–151) |
-| `Service_System/study/views.py` | `control` | 205 | `GET · PUT /api/control/` 측정 시작/종료 (데코레이터 202–204) |
-| `Service_System/study/views.py` | `status_view` | 219 | `GET · PUT /api/status/` Edge 실시간 상태 (데코레이터 216–218) |
+| `Service_System/study/views.py` | `parse_date` | 26 | `?date=` 파라미터 해석 |
+| `Service_System/study/views.py` | `OwnedViewSet` | 37 | 본인 데이터만 조회 · 생성하는 공통 뷰셋 |
+| `Service_System/study/views.py` | `StudySessionViewSet` | 51 | `/api/sessions/` (`create` 53: client_uuid 중복 시 기존 건 반환) |
+| `Service_System/study/views.py` | `FocusEventViewSet` | 85 | `/api/events/` (`create` 87: 같은 이벤트 재전송 시 기존 건 반환) |
+| `Service_System/study/views.py` | `StudyNoteViewSet` | 109 | `/api/notes/` 공부 기록 CRUD (Token 필수, 본인 것만) |
+| `Service_System/study/views.py` | `daily_stats` | 143 | `GET /api/stats/daily/` (데코레이터 140–142) |
+| `Service_System/study/views.py` | `monthly_stats` | 153 | `GET /api/stats/monthly/` (데코레이터 150–152) |
+| `Service_System/study/views.py` | `control` | 222 | `GET · PUT /api/control/` 측정 시작/종료 (데코레이터 219–221) |
+| `Service_System/study/views.py` | `status_view` | 236 | `GET · PUT /api/status/` Edge 실시간 상태 (데코레이터 233–235) |
 | `Service_System/study/stats.py` | `invalidate_stats` | 32 | 사용자 집계 캐시 무효화 |
 | `Service_System/study/stats.py` | `cached_stats` | 36 | 집계 60초 캐시 (HIT / MISS) |
 | `Service_System/study/stats.py` | `live_status` | 47 | 실시간 측정 상태 (15초 넘게 보고 없으면 OFFLINE) |
 | `Service_System/study/stats.py` | `daily_focus_map` | 93 | 여러 사용자 · 날짜의 순공을 쿼리 1번으로 (스터디 기록 카드, `daily_summary` 와 같은 기준) |
 | `Service_System/study/stats.py` | `monthly_summary` | 114 | 월 집계 (날짜별 순공, 빈 날 0) |
 | `Service_System/study/signals.py` | `_invalidate_user_stats` | 17 | 세션 저장 · 삭제 시 캐시 무효화 (`@receiver` 15–16) |
-| `Service_System/study/web.py` | `landing` | 20 | 첫 화면: 비로그인 → 서비스 소개, 로그인 → `/dashboard/` |
-| `Service_System/study/web.py` | `dashboard` | 28 | 웹 대시보드 (`@login_required` 27) |
-| `Service_System/study/web.py` | `control_toggle` | 64 | 대시보드 측정 시작/종료 버튼 (`@login_required` · `@require_POST` 62–63) |
+| `Service_System/study/web.py` | `landing` | 47 | 첫 화면: 비로그인 → 서비스 소개, 로그인 → `/dashboard/` |
+| `Service_System/study/web.py` | `dashboard` | 55 | 웹 대시보드 (`@login_required` 54) |
+| `Service_System/study/web.py` | `control_toggle` | 92 | 대시보드 측정 시작/종료 버튼 (`@login_required` · `@require_POST` 90–91) |
 | `Service_System/blog/phone.py` | `normalize_phone` | 13 | 전화번호 휴대폰 형식 검증 · 숫자만으로 정규화 (가입 · 친구 찾기 공용) |
 | `Service_System/blog/views.py` | `own_post_or_404` | 72 | 스터디 기록 본인 글만 — 다른 사람 글은 관리자라도 404 |
 | `Service_System/blog/views.py` | `safe_next` | 152 | 가입 뒤 돌아갈 주소 (초대 링크), 외부 주소 무시 |
@@ -130,17 +130,17 @@
 | `Service_System/study/friends_api.py` | `search` | 48 | `POST /api/friends/search/` (데코레이터 45–47) |
 | `Service_System/study/ranking.py` | `compute` | 32 | 나 + 수락된 친구 순공 합계 · 같은 순공 같은 순위 |
 | `Service_System/study/ranking.py` | `cache_name` | 51 | 캐시 키 = 참가자 + 각자 집계 세대 (친구 새 세션 · 끊기 즉시 반영) |
-| `Service_System/study/views.py` | `ranking_view` | 166 | `GET /api/ranking/` (`period` = day · week) (데코레이터 163–165) |
+| `Service_System/study/views.py` | `ranking_view` | 183 | `GET /api/ranking/` (`period` = day · week) (데코레이터 180–182) |
 | `Service_System/study/goals.py` | `progress` | 53 | 목표 대비 달성률 (목표 없으면 None → 집중도) |
 | `Service_System/study/goals.py` | `achieved_days` | 70 | 그날의 목표로 달성한 날짜 |
 | `Service_System/study/goals.py` | `check_badges` | 110 | 뱃지 판정 (첫 측정 · 3일 연속 목표 달성 · 누적 10시간) |
-| `Service_System/study/views.py` | `goal_view` | 178 | `GET · PUT /api/goal/` (데코레이터 175–177) |
-| `Service_System/study/views.py` | `badges_view` | 197 | `GET /api/badges/` (데코레이터 194–196) |
+| `Service_System/study/views.py` | `goal_view` | 195 | `GET · PUT /api/goal/` (데코레이터 192–194) |
+| `Service_System/study/views.py` | `badges_view` | 214 | `GET /api/badges/` (데코레이터 211–213) |
 | `Service_System/study/signals.py` | `_check_badges` | 22 | 세션 저장 → 뱃지 판정 (실패해도 세션 저장 계속) (데코레이터 21) |
-| `Service_System/study/web.py` | `friends_page` | 76 | 웹 친구 화면 (찾기 · 요청 · 초대 링크 · 내 번호) (데코레이터 75) |
-| `Service_System/study/web.py` | `friend_invite` | 124 | 초대 링크 화면 (수락하면 친구) (데코레이터 123) |
-| `Service_System/study/web.py` | `ranking_page` | 150 | 웹 친구 랭킹 (오늘 / 이번 주) (데코레이터 149) |
-| `Service_System/study/web.py` | `goal_update` | 165 | 대시보드 일일 목표 설정 (데코레이터 163–164) |
+| `Service_System/study/web.py` | `friends_page` | 104 | 웹 친구 화면 (찾기 · 요청 · 초대 링크 · 내 번호) (데코레이터 103) |
+| `Service_System/study/web.py` | `friend_invite` | 152 | 초대 링크 화면 (수락하면 친구) (데코레이터 151) |
+| `Service_System/study/web.py` | `ranking_page` | 178 | 웹 친구 랭킹 (오늘 / 이번 주) (데코레이터 177) |
+| `Service_System/study/web.py` | `goal_update` | 193 | 대시보드 일일 목표 설정 (데코레이터 191–192) |
 | `Service_System/study/management/commands/seed_demo.py` | `Command` | 45 | `manage.py seed_demo` 데모 친구 2명 · 7일 세션 · 기록, `--friend-of` |
 | `Service_System/blog/records.py` | `group_sessions` | 26 | 측정 세션 → 10분 이하 간격 묶음 (작성 화면 · 상세 · 목록) |
 | `Service_System/blog/records.py` | `summary` | 55 | 연결된 구간 요약 (시작 ~ 끝 · 순공 합계 · 묶음) |
@@ -149,6 +149,14 @@
 | `Service_System/blog/views.py` | `editor_context` | 46 | 작성 · 수정 화면: 고른 날짜의 묶음 · 선택 상태 · 합계 |
 | `Service_System/blog/views.py` | `record_sessions` | 134 | `/records/sessions/?date=` 그날 본인 묶음 (JSON) (데코레이터 133) |
 | `Service_System/blog/serializers.py` | `LinkedSessionSerializer` | 7 | `/api_root/Post/` 의 연결된 세션 요약 (읽기 전용) |
+| `Service_System/study/stats.py` | `grass_level` | 151 | 잔디 칸 색 단계 0~4 (1초 미만 · 1h · 2h · 4h, 달력과 같은 기준) |
+| `Service_System/study/stats.py` | `grass_start` | 161 | 잔디 시작일 = (weeks-1)주 전 일요일 |
+| `Service_System/study/stats.py` | `current_streak` | 175 | 오늘까지 연속 공부 일수 (오늘 기록 없으면 어제까지, 기간 앞으로도 이어 셈) |
+| `Service_System/study/stats.py` | `grass_summary` | 191 | 스터디 잔디 집계: 날짜별 순공 · 총 순공 · 공부한 날 · 연속 공부 |
+| `Service_System/study/stats.py` | `parse_weeks` | 221 | `weeks` 파라미터 검증 (기본 26, 1~53) |
+| `Service_System/study/views.py` | `grass_stats` | 167 | `GET /api/stats/grass/` 60초 캐시 · 키에 오늘 날짜 (데코레이터 164–166) |
+| `Service_System/study/web.py` | `grass_view` | 29 | 대시보드 잔디 카드: 주 단위 열 · 월 표시 · 칸 설명 |
+| `Service_System/study/web.py` | `ko_duration` | 20 | "2시간 10분" 형식 (잔디 칸 설명) |
 
 ## Client — `Client_System/app/src/main/java/com/example/mw_project/`
 | 파일 | 심볼 | 줄 | 역할 |
@@ -161,7 +169,7 @@
 | `home/HomeScreen.kt` | `HomeState` | 102 | 홈 데이터 상태 (오늘 집계 · 실시간 상태) |
 | `home/HomeScreen.kt` | `MeasureCard` | 269 | 측정 시작/종료 카드 |
 | `home/HomeScreen.kt` | `FocusTimeCard` | 316 | 오늘 순공시간 · 집중도 카드 |
-| `calendar/CalendarScreen.kt` | `CalendarScreen` | 150 | 달력 히트맵 · 날짜별 세션 (C3) |
+| `calendar/CalendarScreen.kt` | `CalendarScreen` | 184 | 달력 히트맵 · 날짜별 세션 (C3) |
 | `calendar/CalendarLogic.kt` | `CalendarLogic.heatLevel` | 52 | 순공시간 → 색 단계 0~4 |
 | `note/NoteViews.kt` | `NoteCard` | 103 | 달력 날짜 카드의 오늘의 메모 (C5) |
 | `note/NoteViews.kt` | `NoteEditorDialog` | 139 | 오늘의 메모 작성 · 수정 화면 (C5) |
@@ -176,5 +184,9 @@
 | `data/Records.kt` | `parsePosts` | 12 | `/api_root/Post/` 파싱 (study_date · sessions, 예전 응답도) |
 | `data/Records.kt` | `whenLine` | 49 | 목록 첫 줄 '12월 1일 · 16:02~17:58 · 순공 …' |
 | `MainActivity.kt` | `RecordRow` | 489 | 기록 목록 한 줄 (측정 시간 → 제목 → 내용, 사진은 작은 썸네일) |
+| `data/Models.kt` | `parseGrassStats` | 176 | `/api/stats/grass/` 응답 파싱 (요약 값 없으면 days 로 계산) |
+| `calendar/GrassLogic.kt` | `GrassLogic` | 10 | 잔디 열(주) 나누기 · 월 표시 · 칸 설명 · 요약 문구 (단위 테스트 GrassTest) |
+| `calendar/GrassCard.kt` | `GrassCard` | 54 | 달력 탭 맨 위 스터디 잔디 (가로 스크롤, 처음엔 최근 주) |
+| `calendar/CalendarScreen.kt` | `CalendarState.jumpTo` | 109 | 잔디 칸 누름 → 그 날짜의 달로 이동 · 선택 |
 
 확인 방법 (예): `git grep -n "def step" -- Edge_System/presence.py`
