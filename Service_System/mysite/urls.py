@@ -5,6 +5,7 @@ from django.conf.urls.static import static
 from django.contrib.auth import views as auth_views
 from rest_framework.authtoken.views import obtain_auth_token
 from blog.forms import LoginForm
+from blog import views as blog_views
 from study import web as study_web
 
 urlpatterns = [
@@ -14,6 +15,7 @@ urlpatterns = [
     path('', study_web.landing, name='home'),  # 첫 화면: 서비스 소개 (로그인 상태면 /dashboard/)
     path('', include('blog.urls')),  # 스터디 기록 목록 /records/ (/blog/ → /records/), 글 · 회원가입 · /api_root/ 주소는 그대로
     path('api-token-auth/', obtain_auth_token),
+    path('api/records/sessions/', blog_views.api_record_sessions, name='api-record-sessions'),  # 앱 기록 작성: 그날 측정 구간 묶음
     path('api/', include('study.urls')),  # 세션 · 이벤트 · 집계 (Token 필수)
     path('dashboard/', study_web.dashboard, name='dashboard'),  # 웹 대시보드 (세션 로그인)
     path('dashboard/control/', study_web.control_toggle, name='dashboard-control'),  # 측정 시작/종료 버튼
