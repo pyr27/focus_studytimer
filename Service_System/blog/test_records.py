@@ -177,7 +177,7 @@ class ApiUnchangedTest(RecordsTestBase):
         keys = set(res.json()[0])
         # 예전 필드는 그대로 + 읽기 전용 측정 구간 요약만 추가
         self.assertTrue({'id', 'author', 'author_name', 'title', 'text', 'created_date', 'published_date', 'image'} <= keys)
-        self.assertEqual({'study_date', 'sessions', 'sessions_focus_sec'},
+        self.assertEqual({'study_date', 'sessions', 'sessions_focus_sec', 'session_groups'},
                          keys - {'id', 'author', 'author_name', 'title', 'text', 'created_date', 'published_date', 'image'})
 
 

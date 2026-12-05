@@ -15,7 +15,9 @@ from .models import Post, Profile
 from .forms import PostForm, SignupForm
 from rest_framework import viewsets
 from rest_framework.authentication import TokenAuthentication
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 from .serializers import PostSerializer
 from . import records
 
@@ -140,6 +142,22 @@ def record_sessions(request):
     groups = records.group_sessions(records.day_sessions(request.user, day))
     return JsonResponse({'date': day.isoformat(), 'groups': [
         {'key': g['key'], 'label': g['label'], 'focus_sec': g['focus_sec'], 'count': g['count']} for g in groups]})
+
+@api_view(['GET'])
+@authentication_classes([TokenAuthentication])
+@permission_classes([IsAuthenticated])
+def api_record_sessions(request):
+    """GET /api/records/sessions/?date=YYYY-MM-DD — 앱 작성 · 수정 화면: 그날 본인 세션 묶음 (웹 record_sessions 와 같은 묶음).
+    Token 필수, 다른 사람 세션은 나오지 않는다. date 가 없으면 오늘."""
+    raw = request.query_params.get('date')
+    try:
+        day = date_cls.fromisoformat(raw) if raw else timezone.localdate()
+    except ValueError:
+        return Response({'date': ['날짜는 YYYY-MM-DD 형식이어야 해요.']}, status=400)
+    groups = records.group_sessions(records.day_sessions(request.user, day))
+    keys = ('ids', 'start', 'end', 'focus_sec', 'distracted_sec', 'count', 'label')
+    return Response({'date': day.isoformat(), 'groups': [{k: g[k] for k in keys} for g in groups]})
+
 
 @login_required
 def post_delete(request, pk):

@@ -106,8 +106,11 @@ class FocusApi(private val store: TokenStore, private val baseUrl: String = API_
         )
 
     /** 인증 요청 (POST/PATCH/DELETE 등, 본문 = multipart 등 임의). */
-    internal suspend fun <T> send(method: String, path: String, body: RequestBody?, parse: (String) -> T): ApiResult<T> =
-        call(Request.Builder().url("$baseUrl$path").header("Accept", "application/json").method(method, body).build(), parse)
+    internal suspend fun <T> send(
+        method: String, path: String, body: RequestBody?, detailErrors: Boolean = false, parse: (String) -> T,
+    ): ApiResult<T> =
+        call(Request.Builder().url("$baseUrl$path").header("Accept", "application/json").method(method, body).build(),
+            parse, detailErrors)
 
     /**
      * 인증 JSON 요청 (POST/PUT/DELETE, 본문 없으면 json = null). 실패 응답에 {"detail"} 이 있으면 그 문구를
@@ -138,10 +141,14 @@ class FocusApi(private val store: TokenStore, private val baseUrl: String = API_
     }
 }
 
-/** {"detail": "..."} → ApiError.Detail, 없으면 ApiError.Http. */
+/** {"detail": "..."} → ApiError.Detail. detail 이 없으면 DRF 필드 오류 {"title": ["제목을 입력해 주세요."]} 의 첫 문구,
+ *  그것도 없으면 ApiError.Http. */
 internal fun detailError(code: Int, body: String): ApiError =
     try {
-        JSONObject(body).optString("detail").takeIf { it.isNotBlank() }?.let { ApiError.Detail(it, code) } ?: ApiError.Http(code)
+        val o = JSONObject(body)
+        val detail = o.optString("detail").takeIf { it.isNotBlank() }
+            ?: o.keys().asSequence().firstNotNullOfOrNull { k -> o.optJSONArray(k)?.optString(0)?.takeIf { it.isNotBlank() } }
+        detail?.let { ApiError.Detail(it, code) } ?: ApiError.Http(code)
     } catch (e: JSONException) {
         ApiError.Http(code)
     }
