@@ -86,17 +86,17 @@
 ## Service — `Service_System/`
 | 파일 | 심볼 | 줄 | 역할 |
 |---|---|---|---|
-| `Service_System/mysite/urls.py` | `home` | 14 | 첫 화면 `/` → `study.web.landing` |
-| `Service_System/mysite/urls.py` | `api-token-auth/` | 16 | 토큰 발급 (`obtain_auth_token`) |
+| `Service_System/mysite/urls.py` | `home` | 15 | 첫 화면 `/` → `study.web.landing` |
+| `Service_System/mysite/urls.py` | `api-token-auth/` | 17 | 토큰 발급 (`obtain_auth_token`) |
 | `Service_System/blog/urls.py` | `post_list` | 10 | 스터디 기록 목록 주소 `/records/` (예전 블로그, url name 유지) |
 | `Service_System/blog/urls.py` | `blog_redirect` | 11 | 예전 주소 `/blog/` → `/records/` 이동 (검색어 유지) |
-| `Service_System/blog/views.py` | `attach_record_meta` | 35 | 글마다 공부한 날짜 · 사진 여부 · 연결된 측정 구간 요약 붙이기 |
-| `Service_System/blog/views.py` | `default_title` | 66 | 작성 화면 제목 기본값 '12월 1일 공부 기록' |
-| `Service_System/blog/views.py` | `post_list` | 78 | 내 스터디 기록 카드 목록 · 검색 · 12개씩 페이지 (로그인 필수, 공통평가 02 게시글) |
-| `Service_System/blog/views.py` | `post_new` | 104 | 기록 쓰기 (`@login_required` 103) |
-| `Service_System/blog/views.py` | `post_delete` | 145 | 기록 삭제 — 본인 글만, 다른 사람 글은 404 (`@login_required` 144) |
-| `Service_System/blog/views.py` | `signup` | 159 | 회원가입 (비활성 생성 → 관리자 승인, 완료 후 `/dashboard/`) |
-| `Service_System/blog/views.py` | `IntruderImage` | 181 | 게시글 REST API `/api_root/Post/` (Edge · 앱 스터디 기록 탭) |
+| `Service_System/blog/views.py` | `attach_record_meta` | 37 | 글마다 공부한 날짜 · 사진 여부 · 연결된 측정 구간 요약 붙이기 |
+| `Service_System/blog/views.py` | `default_title` | 68 | 작성 화면 제목 기본값 '12월 1일 공부 기록' |
+| `Service_System/blog/views.py` | `post_list` | 80 | 내 스터디 기록 카드 목록 · 검색 · 12개씩 페이지 (로그인 필수, 공통평가 02 게시글) |
+| `Service_System/blog/views.py` | `post_new` | 106 | 기록 쓰기 (`@login_required` 105) |
+| `Service_System/blog/views.py` | `post_delete` | 163 | 기록 삭제 — 본인 글만, 다른 사람 글은 404 (`@login_required` 162) |
+| `Service_System/blog/views.py` | `signup` | 177 | 회원가입 (비활성 생성 → 관리자 승인, 완료 후 `/dashboard/`) |
+| `Service_System/blog/views.py` | `IntruderImage` | 199 | 게시글 REST API `/api_root/Post/` (Edge · 앱 스터디 기록 탭) |
 | `Service_System/study/models.py` | `StudySession` | 9 | 공부 세션 (present · distracted · focus 초, client_uuid 유일) |
 | `Service_System/study/models.py` | `MeasureState` | 33 | 사용자별 측정 시작/종료 상태 · Edge 실시간 상태 |
 | `Service_System/study/models.py` | `FocusEvent` | 66 | 상태 전이 이벤트 |
@@ -121,9 +121,9 @@
 | `Service_System/study/web.py` | `dashboard` | 55 | 웹 대시보드 (`@login_required` 54) |
 | `Service_System/study/web.py` | `control_toggle` | 92 | 대시보드 측정 시작/종료 버튼 (`@login_required` · `@require_POST` 90–91) |
 | `Service_System/blog/phone.py` | `normalize_phone` | 13 | 전화번호 휴대폰 형식 검증 · 숫자만으로 정규화 (가입 · 친구 찾기 공용) |
-| `Service_System/blog/views.py` | `own_post_or_404` | 72 | 스터디 기록 본인 글만 — 다른 사람 글은 관리자라도 404 |
-| `Service_System/blog/views.py` | `safe_next` | 152 | 가입 뒤 돌아갈 주소 (초대 링크), 외부 주소 무시 |
-| `Service_System/blog/views.py` | `IntruderImage.get_queryset` | 195 | `/api_root/Post/` 본인 글만 (Token 필수) |
+| `Service_System/blog/views.py` | `own_post_or_404` | 74 | 스터디 기록 본인 글만 — 다른 사람 글은 관리자라도 404 |
+| `Service_System/blog/views.py` | `safe_next` | 170 | 가입 뒤 돌아갈 주소 (초대 링크), 외부 주소 무시 |
+| `Service_System/blog/views.py` | `IntruderImage.get_queryset` | 213 | `/api_root/Post/` 본인 글만 (Token 필수) |
 | `Service_System/study/models.py` | `Friendship` | 121 | 친구 요청 → 수락 (두 사람 사이 1행) |
 | `Service_System/study/models.py` | `FriendInvite` | 149 | 초대 링크 (추측 불가 token · 3일 · 1회) |
 | `Service_System/study/models.py` | `PhoneSearch` | 163 | 전화번호 찾기 횟수 제한 기록 (번호 저장 안 함) |
@@ -153,9 +153,12 @@
 | `Service_System/blog/records.py` | `summary` | 55 | 연결된 구간 요약 (시작 ~ 끝 · 순공 합계 · 묶음) |
 | `Service_System/blog/forms.py` | `PostForm` | 34 | 스터디 기록 폼: 날짜 · 측정 구간(본인 · 같은 날짜만) · 제목 · 내용 · 사진 |
 | `Service_System/blog/forms.py` | `SessionIdsField` | 17 | 선택한 묶음들 → 세션 id 집합 |
-| `Service_System/blog/views.py` | `editor_context` | 46 | 작성 · 수정 화면: 고른 날짜의 묶음 · 선택 상태 · 합계 |
-| `Service_System/blog/views.py` | `record_sessions` | 134 | `/records/sessions/?date=` 그날 본인 묶음 (JSON) (데코레이터 133) |
-| `Service_System/blog/serializers.py` | `LinkedSessionSerializer` | 7 | `/api_root/Post/` 의 연결된 세션 요약 (읽기 전용) |
+| `Service_System/blog/views.py` | `editor_context` | 48 | 작성 · 수정 화면: 고른 날짜의 묶음 · 선택 상태 · 합계 |
+| `Service_System/blog/views.py` | `record_sessions` | 136 | `/records/sessions/?date=` 그날 본인 묶음 (JSON) (데코레이터 135) |
+| `Service_System/blog/serializers.py` | `LinkedSessionSerializer` | 12 | `/api_root/Post/` 의 연결된 세션 요약 (읽기 전용) |
+| `Service_System/blog/serializers.py` | `PostSerializer.validate` | 86 | 앱 작성 · 수정: `session_ids` 본인 세션 · 같은 날짜만 (아니면 400) |
+| `Service_System/blog/serializers.py` | `SessionIdsField` | 21 | `session_ids` 목록 · '12,13' · 빈 값(해제) 읽기 |
+| `Service_System/blog/views.py` | `api_record_sessions` | 149 | `GET /api/records/sessions/?date=` 앱용 그날 본인 묶음 (Token) |
 | `Service_System/study/stats.py` | `grass_level` | 151 | 잔디 칸 색 단계 0~4 (1초 미만 · 1h · 2h · 4h, 달력과 같은 기준) |
 | `Service_System/study/stats.py` | `grass_start` | 161 | 잔디 시작일 = (weeks-1)주 전 일요일 |
 | `Service_System/study/stats.py` | `current_streak` | 175 | 오늘까지 연속 공부 일수 (오늘 기록 없으면 어제까지, 기간 앞으로도 이어 셈) |
@@ -168,10 +171,14 @@
 ## Client — `Client_System/app/src/main/java/com/example/mw_project/`
 | 파일 | 심볼 | 줄 | 역할 |
 |---|---|---|---|
-| `MainActivity.kt` | `MainShell` | 138 | 로그인 후 화면 틀 (상단 헤더 + 탭 전환) |
-| `MainActivity.kt` | `BottomTabs` | 207 | 하단 탭 (홈 · 달력 · 기록) |
-| `MainActivity.kt` | `PhotoBlogScreen` | 268 | 스터디 기록 탭 (예전 포토블로그, 공통평가 02) |
-| `MainActivity.kt` | `syncPosts` | 281 | `PhotoBlogScreen` 안의 게시글 동기화 |
+| `MainActivity.kt` | `MainShell` | 113 | 로그인 후 화면 틀 (상단 헤더 + 탭 전환) |
+| `MainActivity.kt` | `BottomTabs` | 186 | 하단 탭 (홈 · 달력 · 기록) |
+| `records/RecordScreens.kt` | `RecordsTab` | 139 | 스터디 기록 탭: 목록 → 상세 → 작성 · 수정 (예전 포토블로그 다이얼로그를 대체) |
+| `records/RecordScreens.kt` | `RecordEditorScreen` | 369 | 기록 쓰기 · 수정 전체 화면: 날짜 → 그날 측정 구간(여러 개) → 제목 → 내용 → 사진 · ML Kit 태그 |
+| `records/RecordScreens.kt` | `RecordDetailScreen` | 280 | 기록 상세: 측정 구간 · 순공 합계 · 제목 · 내용 · 사진 · 수정 / 삭제(확인) |
+| `records/RecordEditorLogic.kt` | `RecordEditorLogic` | 9 | 기본 제목 · 고른 순공 합계 · 미리 고르기 · 10분 묶음 (단위 테스트 RecordEditorTest) |
+| `data/RecordApi.kt` | `saveRecord` | 36 | `/api_root/Post/` 작성(POST) · 수정(PATCH) multipart: `study_date` · `session_ids` · `remove_image` |
+| `data/RecordApi.kt` | `daySessionGroups` | 20 | `GET /api/records/sessions/?date=` 그날 측정 구간 묶음 |
 | `auth/LoginScreen.kt` | `LoginScreen` | 59 | 로그인 → 토큰 저장 |
 | `home/HomeScreen.kt` | `HomeState` | 104 | 홈 데이터 상태 (오늘 집계 · 실시간 상태) |
 | `home/HomeScreen.kt` | `MeasureCard` | 290 | 측정 시작/종료 카드 |
@@ -181,16 +188,16 @@
 | `note/NoteViews.kt` | `NoteCard` | 103 | 달력 날짜 카드의 오늘의 메모 (C5) |
 | `note/NoteViews.kt` | `NoteEditorDialog` | 139 | 오늘의 메모 작성 · 수정 화면 (C5) |
 | `ml/ImageLabels.kt` | `labelImage` | 31 | ML Kit 이미지 라벨링 (기기 안에서) |
-| `data/FocusApi.kt` | `sendJson` | 116 | 서버 안내 문구(detail)를 그대로 돌려주는 JSON 요청 |
+| `data/FocusApi.kt` | `sendJson` | 119 | 서버 안내 문구(detail)를 그대로 돌려주는 JSON 요청 |
 | `data/Friends.kt` | `searchPhone` | 60 | `POST /api/friends/search/` |
 | `friends/FriendsScreen.kt` | `FriendsScreen` | 99 | 친구 탭 (찾기 · 요청 · 받은 요청 · 친구 목록 · 초대 링크 · 내 번호) |
 | `friends/RankingScreen.kt` | `RankingScreen` | 76 | 랭킹 탭 (오늘 / 이번 주, 나 + 친구) |
 | `home/HomeScreen.kt` | `GoalRing` | 408 | 목표 대비 달성률 링 (100% 넘으면 실제 값) |
 | `home/HomeScreen.kt` | `GoalDialog` | 429 | 일일 목표 선택 (10분 단위) |
 | `home/HomeScreen.kt` | `BadgesCard` | 457 | 뱃지 카드 |
-| `data/Records.kt` | `parsePosts` | 12 | `/api_root/Post/` 파싱 (study_date · sessions, 예전 응답도) |
-| `data/Records.kt` | `whenLine` | 49 | 목록 첫 줄 '12월 1일 · 16:02~17:58 · 순공 …' |
-| `MainActivity.kt` | `RecordRow` | 489 | 기록 목록 한 줄 (측정 시간 → 제목 → 내용, 사진은 작은 썸네일) |
+| `data/Records.kt` | `parsePosts` | 40 | `/api_root/Post/` 파싱 (study_date · sessions · session_groups, 예전 응답도) |
+| `data/Records.kt` | `whenLine` | 78 | 목록 첫 줄 '12월 1일 · 16:02~17:58 · 순공 …' |
+| `records/RecordScreens.kt` | `RecordRow` | 222 | 기록 목록 한 줄 (측정 시간 → 제목 → 내용, 사진은 작은 썸네일) |
 | `data/Models.kt` | `parseGrassStats` | 176 | `/api/stats/grass/` 응답 파싱 (요약 값 없으면 days 로 계산) |
 | `calendar/GrassLogic.kt` | `GrassLogic` | 10 | 잔디 열(주) 나누기 · 월 표시 · 칸 설명 · 요약 문구 (단위 테스트 GrassTest) |
 | `calendar/GrassCard.kt` | `GrassCard` | 54 | 달력 탭 맨 위 스터디 잔디 (가로 스크롤, 처음엔 최근 주) |

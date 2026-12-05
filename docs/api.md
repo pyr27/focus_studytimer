@@ -5,7 +5,7 @@ Base: `https://pyr.pythonanywhere.com` · 인증: `Authorization: Token <token>`
 | Method | Path | 설명 | 권한 |
 |---|---|---|---|
 | POST | `/api-token-auth/` | username/password → token | - |
-| GET/POST/PUT/PATCH/DELETE | `/api_root/Post/` | 게시글 = 웹 '스터디 기록' · 앱 '기록' 탭 · Edge `UPLOAD_POSTS` 게시 (예전 필드 그대로 + 읽기 전용 `study_date` · `sessions` · `sessions_focus_sec`) | **Token 필수**, 본인 글만 조회 · 수정 · 삭제 (다른 사람 글은 404), 작성자 = Token 사용자 (본문의 `author` 는 무시) |
+| GET/POST/PUT/PATCH/DELETE | `/api_root/Post/` | 게시글 = 웹 '스터디 기록' · 앱 '기록' 탭 · Edge `UPLOAD_POSTS` 게시 (예전 필드 그대로 + `study_date` · 읽기 전용 `sessions` · `sessions_focus_sec` · `session_groups`, 쓰기 전용 `session_ids` · `remove_image` — 모두 선택 항목) | **Token 필수**, 본인 글만 조회 · 수정 · 삭제 (다른 사람 글은 404), 작성자 = Token 사용자 (본문의 `author` 는 무시) |
 | POST | `/api/sessions/` | 세션 생성 `{client_uuid, started_at, ended_at, present_sec, distracted_sec}` (멱등) ✅ | owner |
 | GET | `/api/sessions/?date=YYYY-MM-DD` · `/api/sessions/{id}/` | 내 세션 목록 / 1건 ✅ | owner |
 | POST | `/api/events/` | 상태 전이 이벤트 `{type, at, session_uuid?}` ✅ | owner |
@@ -16,6 +16,7 @@ Base: `https://pyr.pythonanywhere.com` · 인증: `Authorization: Token <token>`
 | GET | `/api/stats/weekly/?week=` | 요일별 집계 + 시간대 히스토그램 | owner |
 | GET | `/api/stats/monthly/?month=` | 날짜별 focus_sec (달력 히트맵용) + 뱃지 | owner |
 | GET | `/api/stats/grass/?weeks=` | 스터디 잔디: 최근 N주(기본 26, 최대 53) 날짜별 focus_sec · 공부한 날 · 연속 공부 일수 (cache 60s) ✅ | owner |
+| GET | `/api/records/sessions/?date=` | 스터디 기록 작성 · 수정(앱): 그날 측정 구간 묶음 (10분 이하 간격, 웹 작성 화면과 같은 묶음) ✅ | owner |
 | GET/PUT | `/api/goal/` | 일일 목표 · 오늘 달성률 `{goal_sec, focus_sec, rate, achieved, streak}` ✅ | owner |
 | GET | `/api/badges/` | 뱃지 3종 (받은 것 · 아직) + 연속 달성 일수 ✅ | owner |
 | GET/POST/PUT | `/api/notes/?date=` | 날짜별 오늘의 메모 (content, image, tags) ✅ | owner |
@@ -285,11 +286,23 @@ image=<note.jpg>
 - 웹 작성 · 수정 화면에서 공부한 날짜(기본 오늘)를 고르면 그날 본인 세션을 **10분 이하 간격 묶음**으로 보여 주고, 묶음 단위로 여러 개 연결 (선택 항목)
 - 본인 세션 · 고른 날짜의 세션만 연결 가능 (다른 사람 세션 id 는 400 폼 오류). 그날 세션이 없으면 안내만 하고 글은 저장
 - `GET /records/sessions/?date=YYYY-MM-DD` (웹 세션 로그인) → 그날 묶음 `{"date", "groups": [{"key": "12,13", "label": "16:02 ~ 17:58 · 순공 1시간 52분 · 딴짓 4분", "focus_sec", "count"}]}`
-- `/api_root/Post/` 응답에 읽기 전용으로 추가 (POST · PATCH 로는 바꿀 수 없음, 예전 호출 그대로):
+- `GET /api/records/sessions/?date=YYYY-MM-DD` (**Token 필수**, 앱 작성 · 수정 화면) → 같은 묶음, 본인 세션만. `date` 없으면 오늘, 형식이 틀리면 400
+```json
+{"date": "2026-12-05", "groups": [{"ids": [12, 13], "start": "16:02", "end": "17:58", "focus_sec": 6720.0,
+  "distracted_sec": 240.0, "count": 2, "label": "16:02 ~ 17:58 · 순공 1시간 52분 · 딴짓 4분"}]}
+```
+- `/api_root/Post/` POST · PATCH (앱): 아래 필드는 모두 **선택** — 보내지 않으면 예전 요청 형식 그대로 (Edge 게시 · 예전 앱)
+  - `study_date` (YYYY-MM-DD) · `session_ids` (multipart 는 같은 이름 여러 번 또는 `"12,13"`, JSON 은 `[12, 13]`)
+  - `session_ids` 를 보내면 연결을 그 목록으로 바꾼다 (빈 값 = 연결 해제). PATCH 에서 보내지 않으면 연결 유지
+  - 본인 세션 · 공부 날짜(`study_date`, 없으면 글의 날짜 · 오늘)의 세션만 → 아니면 400 `{"session_ids": ["본인의 측정 구간만 연결할 수 있어요."]}` / `["고른 날짜의 측정 구간만 연결할 수 있어요."]`
+  - 제목이 비면 400 `{"title": ["제목을 입력해 주세요."]}` · 내용은 비워도 됨 · `remove_image=true` 면 사진 지우기
+- `/api_root/Post/` 응답 (예전 필드 그대로 + 아래 추가, `sessions` 로 보내는 값은 무시):
 ```json
 {"id": 7, "...": "예전 필드 그대로", "study_date": "2026-12-01", "sessions_focus_sec": 6720.0,
- "sessions": [{"id": 12, "started_at": "2026-12-01T16:02:00+09:00", "ended_at": "2026-12-01T16:40:00+09:00", "focus_sec": 2220.0}]}
+ "sessions": [{"id": 12, "started_at": "2026-12-01T16:02:00+09:00", "ended_at": "2026-12-01T16:40:00+09:00", "focus_sec": 2220.0}],
+ "session_groups": [{"ids": [12, 13], "start": "16:02", "end": "17:58", "focus_sec": 6720.0, "distracted_sec": 240.0, "count": 2, "label": "…"}]}
 ```
+- 앱 기록 탭: 목록 → 상세(측정 구간 · 순공 합계 · 제목 · 내용 · 사진 · 수정 / 삭제) → 기록 쓰기 · 수정 전체 화면 (웹 작성 화면과 같은 순서)
 - 목록(웹 `/records/` · 앱 기록 탭): 날짜별 묶음(공부한 날짜, 없으면 게시일) · "12월 1일 · 16:02~17:58 · 순공 1시간 52분" → 제목 → 내용 3줄, 사진은 있을 때만 작은 썸네일
 
 ## 데모 데이터
