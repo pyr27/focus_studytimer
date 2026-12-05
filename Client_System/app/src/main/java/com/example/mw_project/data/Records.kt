@@ -5,8 +5,36 @@ import com.example.mw_project.home.Format
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 스터디 기록에 연결된 측정 구간 (/api_root/Post/ 의 sessions, 읽기 전용 — 고르기는 웹에서) */
-data class LinkedSession(val startedAt: String, val endedAt: String, val focusSec: Double)
+/** 스터디 기록에 연결된 측정 구간 (/api_root/Post/ 의 sessions — 연결은 작성 · 수정 화면에서 session_ids 로) */
+data class LinkedSession(val startedAt: String, val endedAt: String, val focusSec: Double, val id: Int = 0)
+
+/** 측정 구간 묶음 (서버 blog/records.py group_sessions — 사이 간격 10분 이하 세션은 한 묶음).
+ *  label 예: "16:02 ~ 17:58 · 순공 1시간 52분 · 딴짓 4분" */
+data class SessionGroup(
+    val ids: List<Int>,
+    val start: String,
+    val end: String,
+    val focusSec: Double,
+    val distractedSec: Double,
+    val count: Int,
+    val label: String,
+) {
+    val key: String get() = ids.sorted().joinToString(",")
+}
+
+fun parseSessionGroups(arr: JSONArray?): List<SessionGroup> {
+    if (arr == null) return emptyList()
+    return (0 until arr.length()).map { i ->
+        val g = arr.getJSONObject(i)
+        val ids = g.optJSONArray("ids") ?: JSONArray()
+        SessionGroup(
+            ids = (0 until ids.length()).map { ids.getInt(it) },
+            start = g.optString("start"), end = g.optString("end"),
+            focusSec = g.optDouble("focus_sec", 0.0), distractedSec = g.optDouble("distracted_sec", 0.0),
+            count = g.optInt("count", ids.length()), label = g.optString("label"),
+        )
+    }
+}
 
 /** GET /api_root/Post/ 응답 → Post 목록. 예전 서버 응답(sessions · study_date 없음)도 그대로 읽는다. */
 fun parsePosts(json: String): List<Post> {
@@ -27,9 +55,10 @@ fun parsePost(o: JSONObject): Post {
         studyDate = if (o.isNull("study_date") || !o.has("study_date")) null else o.optString("study_date").ifBlank { null },
         sessions = (0 until sessions.length()).map { j ->
             sessions.getJSONObject(j).let { s ->
-                LinkedSession(s.optString("started_at"), s.optString("ended_at"), s.optDouble("focus_sec", 0.0))
+                LinkedSession(s.optString("started_at"), s.optString("ended_at"), s.optDouble("focus_sec", 0.0), s.optInt("id"))
             }
         },
+        sessionGroups = parseSessionGroups(o.optJSONArray("session_groups")),
     )
 }
 
