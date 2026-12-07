@@ -2,5 +2,5 @@
 소스코드: https://github.com/pyr27/focus_studytimer
 
 조회용 계정
-  아이디:
-  비밀번호:
+  아이디: pyr5689
+  비밀번호: 0123
